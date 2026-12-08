@@ -30,7 +30,7 @@ function hasLegacyWorkspaceData() {
   }
 }
 
-export default function AccountSettings({ beforeSignOut }) {
+export default function AccountSettings({ beforeSignOut, onRestored }) {
   const { client, user, signOut } = useAuth()
   const [connection, setConnection] = useState(null)
   const [checking, setChecking] = useState(false)
@@ -128,7 +128,7 @@ export default function AccountSettings({ beforeSignOut }) {
           </p>
         )}
       </div>
-      <CloudBackupSettings client={client} userId={user.id} beforeExport={beforeSignOut} disabled={signingOut} onBusyChange={setBackupBusy} />
+      <CloudBackupSettings client={client} userId={user.id} beforeExport={beforeSignOut} disabled={signingOut} onBusyChange={setBackupBusy} onRestored={onRestored} />
       {hasLegacyWorkspaceData() && (
         <section className="local-quarantine" aria-labelledby="legacy-heading">
           <h2 id="legacy-heading">Local-only browser content</h2>
