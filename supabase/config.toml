@@ -4,4 +4,3 @@ project_id = "no-te-api-local"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/v1/index.ts"
-
