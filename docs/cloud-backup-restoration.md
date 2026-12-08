@@ -57,7 +57,19 @@ existing task-workflow setup, all eight tables and their ownership RLS. Review
 the actual folder and timestamp triggers before rollout. The migration is
 one-time: an existing ledger/function causes installation to stop for review.
 
-Install only after isolated tests pass and production rollout is approved.
+Before installation, create a current full PostgreSQL custom-format backup and
+a roles-only export with role passwords excluded. Keep both local and private.
+The backup must include table data, schema, RLS policies, functions, triggers,
+constraints, relationships, owners and grants. Restore it without ignored errors
+into a dedicated, compatible PostgreSQL 17 environment, including the source's
+Supabase Vault extension. Compare data and catalog manifests, then run the
+proposed migration and its regression checks against that restored database.
+An application JSON export or the synthetic PGlite tests alone does not satisfy
+this pre-migration recovery gate. No production migration may proceed until the
+backup's isolated recovery has been verified and recorded.
+
+Install only after that recovery check, isolated tests and production rollout
+approval are complete.
 Before enabling the new frontend, verify the RPC is available to authenticated
 users and unavailable to anonymous users. Missing setup fails closed in the UI.
 Never use service-role credentials in the frontend or integration CI. No live
