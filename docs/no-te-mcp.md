@@ -1,5 +1,19 @@
 # Local No-Te MCP connector (review/setup required)
 
+## Existing-document editing extension (17 November 2026)
+
+See [editing and category setup](no-te-documentation-editing.md) for the new
+`update_documentation` tool and atomic completion against existing notes. The
+local server is version 0.4.0 with nine tools. New editing SQL has not been applied
+to production. Existing credentials, mappings and registration remain unchanged.
+
+## Independent documentation extension (16 November 2026)
+
+See [independent documentation setup](no-te-independent-documentation.md) for the
+three new project-scoped tools and the separate private SQL prerequisite. The
+creation RPC was observed in production by read-only inspection on 17 November;
+live discovery and mutation checks remain separate. Do not reapply installed SQL.
+
 ## Current deployment note — 15 November 2026
 
 The owner has since applied the task-creation migration to the personal deployment and manually verified task creation, read-back, linked implementation documentation and completion. The Godot repository also contains the reviewed implementation workflow. These are checks of the normal live flow, not proof of separate-connection PostgreSQL concurrency.
@@ -11,7 +25,7 @@ This is an explicitly requested implementation workflow, not an unattended worke
 
 The Node stdio process in `connector/` is separate from Vite: nothing imports it into `src/`, no server credential is included in the frontend, and the frontend behavior is unchanged. New dependencies are pinned: official MCP server/client SDK 2.4.0, Zod 4.6.7, and native OS keyring binding 2.1.2. Use Node 22 or newer compatible with the existing project.
 
-## Upgrade an existing connection
+## Earlier task-creation setup (historical)
 
 The server now exposes five tools: `list_projects`, `list_tasks`, `read_task`, **`create_task`**, and the existing `complete_task`. No additional dependency or server registration is needed. Do not repeat configure/login/registration merely to upgrade this working connection.
 

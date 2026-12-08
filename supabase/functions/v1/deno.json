@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.119.0"
+  },
+  "compilerOptions": { "strict": true },
+  "lock": "./deno.lock",
+  "tasks": {
+    "check": "deno check --frozen --node-modules-dir=none index.ts",
+    "lint": "deno lint"
+  }
+}

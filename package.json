@@ -7,6 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test tests/*.test.js",
+    "test:api": "node --test tests/api-v1.test.js",
+    "test:api:integration": "node --test tests/api-v1.integration.test.js",
+    "check:api": "deno task --config supabase/functions/v1/deno.json check",
     "lint": "oxlint",
     "preview": "vite preview"
   },

@@ -8,7 +8,11 @@ export const configPath = path.join(process.env.LOCALAPPDATA || path.join(homedi
 const schema = z.object({
   url: z.url(),
   publishableKey: z.string().min(20),
-  mappings: z.array(z.object({ repository: z.string().min(1), projectId: z.uuid() }).strict()).min(1),
+  mappings: z.array(z.object({
+    repository: z.string().min(1), projectId: z.uuid(),
+    documentationPolicy: z.object({ mode: z.literal('existing'), noteIds: z.array(z.uuid()).min(1).max(10)
+      .refine(ids => new Set(ids).size === ids.length) }).strict().optional(),
+  }).strict()).min(1),
 }).strict()
 
 export function validateConfig(value) {
@@ -41,7 +45,7 @@ export async function repositoryBinding(config, repository) {
     if (normalize(await realpath(mapping.repository)) === normalize(canonical)) matches.push(mapping)
   }
   if (matches.length !== 1) fail('PROJECT_MAPPING', 'This repository must have exactly one explicit private project mapping. Run configure and review the project ID.')
-  return { repository: canonical, projectId: matches[0].projectId }
+  return { repository: canonical, projectId: matches[0].projectId, documentationPolicy: matches[0].documentationPolicy || null }
 }
 
 export async function saveConfig(value, file = configPath) {

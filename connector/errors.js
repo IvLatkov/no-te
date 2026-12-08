@@ -29,10 +29,17 @@ export function checkDatabase(error, operation = 'completion') {
     TASK_NOT_TODO: 'Task is no longer To Do. Read its current state before proceeding.',
     INVALID_REPORT: 'Completion requires a complete report and successful verification.',
     INVALID_TASK_INPUT: 'Task creation requires a concise nonempty title, a description containing behaviour and acceptance criteria, and a UUID v4 operation key.',
+    INVALID_DOCUMENTATION_INPUT: 'Documentation requires a nonempty title, supported bounded text blocks and a UUID v4 operation key.',
+    DOCUMENTATION_REVISION_CONFLICT: 'Documentation changed since it was read. Re-read it and reconcile the intended edits; do not blindly substitute a newer revision.',
+    DOCUMENTATION_EDIT_RANGE: 'A block range is invalid or overlaps another range. Re-read the original block index and correct the edit plan.',
+    DOCUMENTATION_FORMAT_UNSUPPORTED: 'The saved document structure cannot be safely edited. Its contents were preserved; inspect it before retrying.',
+    DOCUMENTATION_NOT_FOUND: 'The existing document is unavailable in the permitted project. No replacement was created.',
+    CREATED_DOCUMENTATION_UNAVAILABLE: 'The original note is no longer available in this project. No replacement was created. Inspect the project before starting a genuinely new operation.',
     CREATED_TASK_UNAVAILABLE: 'The original task is no longer available. No replacement was created. Inspect the project and clarify with the user before starting a genuinely new operation.',
     NOT_AUTHORIZED: 'Task or project is unavailable to this authenticated owner.',
   }
   if (messages[error.message]) fail(error.message, messages[error.message])
   if (error.code === '42501') fail('NOT_AUTHORIZED', messages.NOT_AUTHORIZED)
-  fail('DATABASE_FAILED', `Database request failed. No ${operation === 'creation' ? 'task creation' : 'completion'} is confirmed. For an uncertain response, retry the exact operation key and content.`)
+  const action = operation === 'creation' ? 'task creation' : operation.startsWith('documentation') ? operation : 'completion'
+  fail('DATABASE_FAILED', `Database request failed. No ${action} is confirmed. For an uncertain response, retry the exact operation key and content.`)
 }
