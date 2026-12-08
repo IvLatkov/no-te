@@ -35,7 +35,22 @@ This is also a practical learning project: taking an idea through UI design, a w
 - **External updates:** while the page is visible, background reads check for changes about every 15 seconds and when returning to the tab or reconnecting. They wait during open edit dialogs, saving and unsaved note changes.
 - **Authentication and account separation:** Supabase email/password sign-in, session handling and cloud-backed records scoped to the signed-in user.
 - **Backups:** export cloud content and inspect a backup without writing it back into the database.
-- **Optional local Codex connector:** five scoped MCP tools read projects/tasks, create a task, and save implementation documentation with completion. It is a local Node process, separate from the website.
+- **Optional local Codex connector:** nine repository-scoped MCP tools read projects, tasks and documentation; create tasks and independent notes; edit existing notes; and complete tasks with linked implementation evidence. It is a local Node process, separate from the website.
+- **Read-only API v1:** project, task, note and search endpoints implemented as a Supabase Edge Function and verified in isolated staging. The production API is not deployed.
+
+## Integration capabilities
+
+The local MCP connector (v0.4.0) maps a repository to one permitted project and uses the authenticated owner's session. It exposes:
+
+| Capability | Tools |
+| --- | --- |
+| Project and task reads | `list_projects`, `list_tasks`, `read_task` |
+| Task lifecycle | `create_task`, `complete_task` |
+| Documentation | `list_documentation`, `read_documentation`, `create_documentation`, `update_documentation` |
+
+Existing-document edits use exact revisions and retry keys. Completion can atomically update existing documents, link evidence and mark the task Done. An optional repository-specific allowlist restricts document writes to approved existing notes; it is a connector policy, not a substitute for database RLS. Private mappings and session credentials are kept outside Git. See the [connector guide](docs/no-te-mcp.md) and [document editing guide](docs/no-te-documentation-editing.md).
+
+API v1 supports authenticated GET requests to `/projects`, `/tasks`, `/notes` and `/search` under the native Edge Function base path `/functions/v1/v1`. It verifies caller JWTs, uses caller-scoped database access and rejects data-writing methods. The [API contract](docs/api-v1.md) and [deployment guide](docs/api-v1-deployment.md) describe its setup; their earlier rollout status is historical. As of 8 December 2026, staging verification was completed with two real test accounts, seven live integration tests and three CORS checks. Production deployment is deferred.
 
 ## My role and use of AI
 
@@ -65,6 +80,8 @@ Decisions and Implementation
 | Hosting | Cloudflare Pages, custom domain `no-te.org`, GitHub |
 | Verification | Node test runner, jsdom, isolated PostgreSQL tests through PGlite, Oxlint |
 | Optional integration | Model Context Protocol, Node.js, Zod, OS credential storage |
+| Read-only API | Supabase Edge Functions, Deno, TypeScript |
+| Continuous integration | GitHub Actions, Node.js 24, Deno, isolated PGlite |
 
 ## Run locally
 
@@ -88,17 +105,30 @@ npm run lint
 npm run build
 ```
 
-SQL integration tests require private migration files and skip when those files are absent. Detailed results, dated validation runs and verification limits are in the [verification record](docs/portfolio-verification.md).
+API developers can additionally run:
+
+```sh
+npm run check:api
+npm run test:api
+```
+
+The [GitHub Actions CI workflow](.github/workflows/ci.yml) runs on main pushes and pull requests targeting main: clean dependency installation, application tests, lint, production build, API type-check with frozen dependencies, Edge Function lint and API contract tests. The separate [private SQL workflow](.github/workflows/private-sql.yml) runs on main pushes when enabled, or manually on main; it restores three reviewed private migration fixtures from encrypted repository secrets, executes isolated PostgreSQL tests and fails if any are skipped. Neither workflow requires production database credentials or deploys the application.
+
+**Verification baseline — 8 December 2026:** main commit [69c5328](https://github.com/IvLatkov/no-te/commit/69c5328674a4c7259cce7bd9e026abac4378a9ee) passed [application and API CI](https://github.com/IvLatkov/no-te/actions/runs/48177850206) and [private SQL CI](https://github.com/IvLatkov/no-te/actions/runs/48177850237) (12 tests passed, zero failures or skips). Public application CI may skip checks requiring private SQL fixtures or live staging credentials; those skips are separate from the dedicated SQL result. Local browser interaction checks were manually confirmed by the owner; they are not comprehensive device certification. See the [dated verification record](docs/portfolio-verification.md) for earlier runs and their limits.
 
 ## Current progress and limitations
 
-The website is deployed and used as a personal workspace. Core task/documentation workflows and the local connector work; refinement and QA continue.
+The website is deployed and used as a personal workspace. Core task/documentation workflows and the local connector work; the project is a candidate for a personal-use v1.0 release. The public login page was checked on 8 December 2026, but the exact deployed Git commit and a final authenticated smoke test still need verification.
 
 - There is no public demo account or registration interface.
-- Cloud backup restore and automatic import of older browser-only data are not implemented. Legacy browser data remains separate from authenticated cloud records.
+- Cloud backup export and inspection are available. Copy-based restoration is implemented in a separate [draft PR](https://github.com/IvLatkov/no-te/pull/4), but is not merged or installed in production. Rollout requires a current database backup and verified isolated recovery first.
+- Automatic import of older browser-only data is not implemented. Legacy browser data remains separate from authenticated cloud records.
+- Task status is currently To Do or Done; a separate Doing stage is not implemented.
+- API v1 is verified in isolated staging, not deployed to production; it supports reads only.
 - Background synchronization uses polling, not an instant push feed, and pauses while editing or offline.
 - Private database setup is not included, so independent deployments need additional backend preparation.
-- Broad browser/device coverage, live authorization checks and production monitoring are ongoing work. Existing test results are not a security certification.
+- Production RLS is enabled on the eight public tables, with owner and simulated non-owner database checks completed. Real two-account API isolation was verified in staging; production currently has one registered account and has not undergone real two-account end-to-end verification.
+- Wider browser/device coverage, final deployed-version verification, production monitoring and recovery verification remain open. Existing test results are not a security certification.
 
 See the [workflow guide](docs/task-workflow.md), [MCP guide](docs/no-te-mcp.md) and [historical development notes](docs/development-history.md) for more detail. The historical notes preserve earlier iterations; this README supersedes their older deployment/status statements.
 
