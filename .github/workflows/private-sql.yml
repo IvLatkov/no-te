@@ -1,0 +1,60 @@
+name: Private SQL integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sql:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.SQL_CI_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Restore private SQL fixtures
+        env:
+          TASK_WORKFLOW_SQL: ${{ secrets.TASK_WORKFLOW_SQL }}
+          MCP_COMPLETION_SQL: ${{ secrets.MCP_COMPLETION_SQL }}
+          MCP_TASK_CREATION_SQL: ${{ secrets.MCP_TASK_CREATION_SQL }}
+        shell: bash
+        run: |
+          set -eu
+          if [[ -z "$TASK_WORKFLOW_SQL" || -z "$MCP_COMPLETION_SQL" || -z "$MCP_TASK_CREATION_SQL" ]]; then
+            echo "::error::All three private SQL fixture secrets must be configured."
+            exit 1
+          fi
+          umask 077
+          mkdir -p database-local
+          printf '%s' "$TASK_WORKFLOW_SQL" > database-local/task-workflow.sql
+          printf '%s' "$MCP_COMPLETION_SQL" > database-local/mcp-completion.sql
+          printf '%s' "$MCP_TASK_CREATION_SQL" > database-local/mcp-task-creation.sql
+      - name: Run isolated SQL tests (no skips allowed)
+        shell: bash
+        run: |
+          set -eu
+          output="$RUNNER_TEMP/no-te-sql-tests.tap"
+          if ! node --test --test-reporter=tap tests/task-workflow-sql.test.js tests/mcp-completion-sql.test.js tests/mcp-task-creation.test.js > "$output" 2>&1; then
+            echo "::error::Integration tests failed. Run the same tests locally to inspect private diagnostics."
+            exit 1
+          fi
+          if ! grep -Eq '^# skipped 0$' "$output" || ! grep -Eq '^# fail 0$' "$output"; then
+            echo "::error::Integration tests skipped or did not produce a valid success summary."
+            exit 1
+          fi
+          grep -E '^# (tests|pass|fail|skipped) [0-9]+$' "$output"
+      - name: Remove private fixtures and diagnostics
+        if: always()
+        shell: bash
+        run: |
+          rm -f database-local/task-workflow.sql database-local/mcp-completion.sql database-local/mcp-task-creation.sql "$RUNNER_TEMP/no-te-sql-tests.tap"
