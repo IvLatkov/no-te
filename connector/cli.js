@@ -7,7 +7,7 @@ import { loadConfig, saveConfig, repositoryBinding, configPath } from './config.
 import { createAuth, credentialStore, memoryStore, supabaseClient } from './auth.js'
 import { createService } from './service.js'
 import { createServer } from './server.js'
-import { fail, safeError } from './errors.js'
+import { checkDatabase, fail, safeError } from './errors.js'
 
 async function prompt(label, hidden = false) {
   if (!process.stdin.isTTY || !process.stderr.isTTY) fail('TERMINAL_REQUIRED', 'Login and configuration require your interactive terminal. Never provide credentials in arguments or chat.')
@@ -34,9 +34,9 @@ async function prompt(label, hidden = false) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2)
-  if (!['configure', 'login', 'logout', 'serve', 'check'].includes(command)) fail('USAGE', 'Usage: node connector/cli.js configure|login [--session-only]|logout|serve [--repo PATH]|check [--repo PATH]')
+  if (!['configure', 'configure-documents', 'login', 'logout', 'serve', 'check'].includes(command)) fail('USAGE', 'Usage: node connector/cli.js configure|configure-documents [--repo PATH]|login [--session-only]|logout|serve [--repo PATH]|check [--repo PATH]')
   const sessionOnly = command === 'login' && args.length === 1 && args[0] === '--session-only'
-  const repositoryArgs = ['serve', 'check'].includes(command) && args.length === 2 && args[0] === '--repo'
+  const repositoryArgs = ['serve', 'check', 'configure-documents'].includes(command) && args.length === 2 && args[0] === '--repo'
   if (args.length && !sessionOnly && !repositoryArgs) fail('USAGE', 'Unexpected arguments. Credentials must only be entered at interactive prompts.')
   if (command === 'configure') {
     const url = await prompt('Supabase HTTPS project URL: ')
@@ -47,8 +47,9 @@ async function main() {
     let previous
     try { previous = await loadConfig() } catch { /* First-time setup. */ }
     if (previous && (previous.url !== url || previous.publishableKey !== publishableKey)) fail('CONFIGURATION', 'Existing configuration uses a different Supabase project. Review it privately before replacing it.')
+    const oldMapping = previous?.mappings.find(mapping => mapping.repository.toLowerCase() === repository.toLowerCase())
     const mappings = (previous?.mappings || []).filter(mapping => mapping.repository.toLowerCase() !== repository.toLowerCase())
-    await saveConfig({ url, publishableKey, mappings: [...mappings, { repository, projectId }] })
+    await saveConfig({ url, publishableKey, mappings: [...mappings, { ...(oldMapping?.projectId === projectId ? oldMapping : {}), repository, projectId }] })
     process.stderr.write(`Private configuration saved outside Git: ${configPath}\n`)
     return
   }
@@ -90,7 +91,33 @@ async function main() {
   }
   if (command === 'logout') { await auth.logout(); process.stderr.write('Local credentials cleared; logout completed.\n'); return }
   const binding = await repositoryBinding(config, repositoryArgs ? args[1] : process.cwd())
-  const service = createService(auth, binding.projectId)
+  const service = createService(auth, binding.projectId, { documentationPolicy: binding.documentationPolicy })
+  if (command === 'configure-documents') {
+    await service.listProjects()
+    const user = await auth.ensure()
+    const names = (await prompt('Existing category document titles or UUIDs (comma-separated): ')).split(',').map(value => value.trim())
+    if (names.length < 1 || names.length > 10 || names.some(value => !value)) fail('CONFIGURATION', 'Provide between one and ten existing document titles or UUIDs.')
+    const selected = []
+    for (const name of names) {
+      let query = client.from('notes').select('id,title').eq('project_id', binding.projectId).eq('user_id', user.id)
+      query = z.uuid().safeParse(name).success ? query.eq('id', name) : query.ilike('title', name.replace(/[\\%_]/g, '\\$&'))
+      const { data, error } = await query.limit(2)
+      checkDatabase(error, 'documentation policy')
+      if (!data || data.length !== 1) fail('CONFIGURATION', 'A category document is missing or ambiguous. Use list_documentation/read_documentation to choose existing stable IDs, then rerun this command. No configuration was changed and no documents were created.')
+      selected.push(data[0])
+    }
+    const noteIds = selected.map(note => note.id)
+    if (new Set(noteIds).size !== noteIds.length) fail('CONFIGURATION', 'Each category must refer to a different existing document. No configuration was changed.')
+    const mappings = []
+    for (const mapping of config.mappings) {
+      const canonical = await realpath(mapping.repository)
+      const same = process.platform === 'win32' ? canonical.toLowerCase() === binding.repository.toLowerCase() : canonical === binding.repository
+      mappings.push(same ? { ...mapping, documentationPolicy: { mode: 'existing', noteIds } } : mapping)
+    }
+    await saveConfig({ ...config, mappings })
+    process.stderr.write(`Existing-document policy saved for ${noteIds.length} categories. Remote documents were only read; none were changed or created. Restart the existing MCP connection.\n`)
+    return
+  }
   if (command === 'check') {
     await service.listProjects()
     process.stderr.write('Authenticated identity and permitted project read verified. Completion RPC has not been executed or verified against production.\n')
