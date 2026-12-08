@@ -213,7 +213,7 @@ test('dashboard documentation window widens and Escape in document search keeps 
     await ui.waitFor(() => document.activeElement === document.querySelector('.note-document-search input'))
     await ui.act(async () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     assert.ok(document.querySelector('.dashboard-note-dialog[open]'))
-    await ui.click(ui.byLabel('Close dialog', document.querySelector('.dashboard-note-dialog')))
+    await ui.act(async () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     await ui.waitFor(() => !document.querySelector('dialog'))
     assert.equal(document.querySelector('.page-label').textContent, 'Dashboard')
   } finally { await ui.close() }

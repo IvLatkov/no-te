@@ -30,8 +30,19 @@ export default function Modal({ title, onClose, children, error, className = '',
       className={`modal ${className}`}
       ref={dialog}
       aria-labelledby={titleId}
+      onKeyDown={(event) => {
+        // Handle Escape explicitly as well as native dialog cancellation. Inner
+        // controls (for example note search) can consume their own Escape first.
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.nativeEvent.isComposing) return
+        const topmost = [...event.currentTarget.ownerDocument.querySelectorAll('dialog[open]')].at(-1)
+        if (topmost !== event.currentTarget) return
+        event.preventDefault()
+        event.stopPropagation()
+        onClose()
+      }}
       onCancel={(event) => {
         event.preventDefault()
+        event.stopPropagation()
         onClose()
       }}
       onClick={(event) => {
