@@ -307,6 +307,9 @@ test('missing configuration disables login and never exposes workspace', async (
   })
   try {
     await ui.mount()
+    assert.ok(document.querySelector('#home-heading'))
+    assert.equal(document.querySelector('dialog'), null, 'A hosting configuration issue must not obscure the public homepage')
+    await ui.click(document.querySelector('.home-login'))
     assert.match(document.querySelector('[role="alert"]').textContent, /VITE_SUPABASE/)
     assert.equal(document.querySelector('button[type="submit"]').disabled, true)
     assert.equal(document.querySelector('.sidebar'), null)

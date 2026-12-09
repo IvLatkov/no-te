@@ -25,8 +25,8 @@ function WorkspacePreview() {
 }
 
 export default function HomePage() {
-  const { configError, error } = useAuth()
-  const [authView, setAuthView] = useState(() => configError || error ? 'login' : null)
+  const { error } = useAuth()
+  const [authView, setAuthView] = useState(() => error ? 'login' : null)
   return <div className="home-page">
     <header className="home-header">
       <a className="home-brand" href={import.meta.env.BASE_URL || '/'} aria-label="No-Te home"><Wordmark /></a>

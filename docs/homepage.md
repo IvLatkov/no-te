@@ -4,6 +4,8 @@ Guests see a responsive homepage using the existing cream/dusty-blue theme,
 wordmark and typography. Account actions stay in the top-right navigation. The
 workspace illustration is static example content; it contains no account data.
 Verified returning users continue directly to their existing workspace.
+Missing Auth configuration does not cover the public homepage with a dialog;
+account forms explain the configuration problem when opened and stay disabled.
 
 Log in and Sign up open the existing accessible dialog component. Escape closes
 the dialog and restores focus. Switching forms clears password/error state.
@@ -38,3 +40,15 @@ adds no external fonts, scripts, trackers or remote images. Real-browser visual
 inspection was unavailable because Windows browser URL-policy enforcement was
 unsupported by Computer Use; automated UI checks cover entry actions, Escape,
 signup confirmation/errors, identity verification and existing account flows.
+
+## Branch preview
+
+The `homepage` branch is deployed by the existing Cloudflare Pages integration
+at `https://homepage.no-te.pages.dev/`. It is separate from the main site.
+The observed preview environment's `VITE_SUPABASE_PUBLISHABLE_KEY` starts with
+`_publishable_` rather than `sb_publishable_`, so Auth deliberately fails closed.
+Correct that preview variable in Cloudflare before testing account actions;
+the public homepage itself remains available for design review. No key value is
+included here. An actual signup on the preview will use its own origin as the
+confirmation redirect, which would also need an explicitly approved allowlist
+entry; the production redirect setup above remains unchanged.
