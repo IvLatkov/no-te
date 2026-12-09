@@ -73,7 +73,7 @@ export default function LoginPage() {
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
-        <p className="auth-footnote">Private application. Registration is disabled.</p>
+        <p className="auth-footnote">Sign in with your No-Te account.</p>
       </section>
     </main>
   )
