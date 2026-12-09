@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Modal from './Modal'
+import Wordmark from './Wordmark'
 import LoginPage from '../auth/LoginPage'
 import { useAuth } from '../auth/useAuth'
 
@@ -20,9 +21,7 @@ export default function HomePage() {
         <section className="home-hero" aria-labelledby="home-heading">
           <h1 id="home-heading" aria-label="No-te">
             <span className="home-title-motion">
-              {[...'No-te'].map((letter, index) => (
-                <span key={index} className="home-letter" aria-hidden="true" style={{ '--letter-index': index }}>{letter}</span>
-              ))}
+              <Wordmark className="home-wordmark" />
             </span>
           </h1>
           <p className="home-intro">Keep your projects, notes and tasks together.</p>

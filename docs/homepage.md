@@ -1,9 +1,10 @@
 # Public homepage and account entry
 
 Guests see a minimal responsive homepage using the existing cream/dusty-blue
-theme and typography: a large centered “No-te” above “Keep your projects, notes
+theme and shared SVG wordmark: a large centered “No-te” above “Keep your projects, notes
 and tasks together.” Account actions stay in the top-right navigation. The
-title letters arrive with a staggered fade/rise, followed by a gentle floating
+wordmark is the same component used elsewhere in the app, enlarged without
+changing its design. It arrives with a soft fade/rise, followed by a gentle floating
 motion. Reduced-motion preferences disable the animation. There are no feature
 sections, workspace illustrations, secondary calls to action or footer.
 Verified returning users continue directly to their existing workspace.
