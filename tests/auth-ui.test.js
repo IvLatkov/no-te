@@ -13,6 +13,9 @@ function fakeSupabase() {
     queryError: null,
     logoutError: null,
     identityError: null,
+    signupError: null,
+    signupCalls: [],
+    signupSession: false,
     queries: [],
     emit(value) {
       session = value
@@ -52,6 +55,13 @@ function fakeSupabase() {
         const value = fake.session()
         fake.emit(value)
         return { data: { session: value } }
+      },
+      async signUp(input) {
+        fake.signupCalls.push(input)
+        if (fake.signupError) return { error: fake.signupError }
+        const value = fake.signupSession ? fake.session() : null
+        if (value) fake.emit(value)
+        return { data: { user: { id: 'new-user' }, session: value }, error: null }
       },
       async signOut(options) {
         assert.deepEqual(options, { scope: 'local' })
@@ -100,6 +110,7 @@ function fakeSupabase() {
 
 const rawLegacy = () => USER_DATA_KEYS.map((key) => localStorage.getItem(key))
 async function login(ui) {
+  if (!document.querySelector('#login-email')) await ui.click(document.querySelector('.home-login'))
   await ui.input(document.querySelector('#login-email'), 'owner@example.com')
   await ui.input(document.querySelector('#login-password'), 'test-password')
   await ui.act(async () =>
@@ -122,7 +133,7 @@ test('authentication gates production UI, handles invalid login, restores sessio
     seedBackupData(localStorage, backupFixture('Quarantined').data)
     const original = rawLegacy()
     await ui.mount()
-    assert.ok(document.querySelector('#login-heading'))
+    assert.ok(document.querySelector('#home-heading'))
     assert.equal(document.querySelector('.sidebar'), null)
     assert.doesNotMatch(document.body.textContent, /Quarantined/)
     client.loginError = { code: 'invalid_credentials', status: 400 }
@@ -165,12 +176,88 @@ test('authentication gates production UI, handles invalid login, restores sessio
     assert.match(document.querySelector('[role="alert"]').textContent, /connection/)
     client.logoutError = null
     await ui.click(ui.byText('Sign out'))
-    assert.ok(document.querySelector('#login-heading'))
+    assert.ok(document.querySelector('#home-heading'))
     assert.equal(document.querySelector('.sidebar'), null)
     assert.deepEqual(rawLegacy(), original)
   } finally {
     await ui.close()
   }
+})
+
+test('homepage exposes account actions, keeps private data gated, and restores focus after Escape', async () => {
+  const client = fakeSupabase()
+  const ui = await uiHarness('test-public-homepage', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    window.history.replaceState(null, '', '/#access_token=untrusted-link-token&refresh_token=untrusted-refresh-token&type=signup')
+    await ui.mount()
+    assert.equal(window.location.hash, '', 'Confirmation-link credentials must not remain in the URL or sign someone in')
+    assert.match(document.querySelector('#home-heading').textContent, /One quiet space/)
+    assert.equal(document.querySelector('form'), null)
+    assert.equal(document.querySelector('.sidebar'), null)
+    assert.equal(client.queries.length, 0)
+    assert.deepEqual([...document.querySelectorAll('.home-account-nav button')].map(b => b.textContent.trim()), ['Log in', 'Sign up'])
+    const loginButton = document.querySelector('.home-login')
+    loginButton.focus()
+    await ui.click(loginButton)
+    assert.ok(document.querySelector('dialog[open] #login-email'))
+    await ui.act(async () => document.querySelector('dialog').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    assert.equal(document.querySelector('dialog'), null)
+    assert.equal(document.activeElement, loginButton)
+  } finally { await ui.close() }
+})
+
+test('signup validates confirmation, requests email confirmation, and returns to login without exposing a workspace', async () => {
+  const client = fakeSupabase()
+  const ui = await uiHarness('test-signup-confirmation', { module: '/src/App.jsx', props: { client, configError: '' } })
+  const submit = () => ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  try {
+    await ui.mount()
+    await ui.click(document.querySelector('.home-account-nav .primary'))
+    await ui.input(document.querySelector('#login-email'), 'new@example.com')
+    await ui.input(document.querySelector('#login-password'), 'SecurePassword42')
+    await ui.input(document.querySelector('#signup-confirm-password'), 'Mismatch42')
+    await submit()
+    assert.match(document.querySelector('[role="alert"]').textContent, /do not match/)
+    assert.equal(client.signupCalls.length, 0)
+    await ui.input(document.querySelector('#signup-confirm-password'), 'SecurePassword42')
+    await submit()
+    assert.equal(client.signupCalls.length, 1)
+    assert.equal(client.signupCalls[0].email, 'new@example.com')
+    assert.equal(client.signupCalls[0].options.emailRedirectTo, 'http://localhost/')
+    assert.match(document.querySelector('.auth-confirmation').textContent, /Check your inbox/)
+    assert.equal(document.querySelector('.sidebar'), null)
+    assert.equal(document.querySelector('input[type="password"]'), null)
+    await ui.click(ui.byText('Back to log in'))
+    assert.ok(document.querySelector('#login-heading'))
+    assert.equal(document.querySelector('#signup-confirm-password'), null)
+  } finally { await ui.close() }
+})
+
+test('signup errors stay sanitized; an immediate signup session still requires normal identity verification', async () => {
+  const client = fakeSupabase()
+  const ui = await uiHarness('test-signup-errors', { module: '/src/App.jsx', props: { client, configError: '' } })
+  async function submit() {
+    await ui.input(document.querySelector('#login-email'), 'new@example.com')
+    await ui.input(document.querySelector('#login-password'), 'SecurePassword42')
+    await ui.input(document.querySelector('#signup-confirm-password'), 'SecurePassword42')
+    await ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  }
+  try {
+    await ui.mount()
+    await ui.click(document.querySelector('.home-account-nav .primary'))
+    client.signupError = { code: 'weak_password', message: 'PRIVATE BACKEND DETAILS', status: 422 }
+    await submit()
+    assert.match(document.querySelector('[role="alert"]').textContent, /at least 8 characters/)
+    assert.doesNotMatch(document.body.textContent, /PRIVATE BACKEND DETAILS/)
+    client.signupError = null
+    client.signupSession = true
+    client.identityError = { status: 0 }
+    await submit()
+    assert.equal(document.querySelector('.sidebar'), null)
+    client.identityError = null
+    await ui.click(ui.byText('Retry session check'))
+    await ui.waitFor(() => document.querySelector('.sidebar'))
+  } finally { await ui.close() }
 })
 
 test('account switches and auth loss clear account UI and pending connection output; expired sessions stay gated', async () => {
@@ -198,11 +285,11 @@ test('account switches and auth loss clear account UI and pending connection out
     await ui.act(async () => resolveQuery({ data: [], error: null }))
     assert.equal(document.querySelector('.connection-success'), null)
     await ui.act(async () => client.emit(null))
-    assert.ok(document.querySelector('#login-heading'))
+    assert.ok(document.querySelector('#home-heading'))
     await ui.act(async () =>
       client.emit(client.session('expired', Math.floor(Date.now() / 1000) - 1)),
     )
-    await ui.waitFor(() => document.querySelector('#login-heading'))
+    await ui.waitFor(() => document.querySelector('#home-heading'))
     assert.equal(document.querySelector('.sidebar'), null)
     assert.deepEqual(rawLegacy(), original)
   } finally {
@@ -238,7 +325,7 @@ test('unverified cached sessions stay gated and retry can restore a verified ses
   })
   try {
     await ui.mount()
-    assert.ok(document.querySelector('#login-heading'))
+    assert.ok(document.querySelector('#home-heading'))
     assert.equal(document.querySelector('.sidebar'), null)
     assert.match(document.querySelector('[role="alert"]').textContent, /connection/)
     client.identityError = null

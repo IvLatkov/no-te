@@ -255,7 +255,7 @@ test('forced sign-out clears unsaved cloud notes and reports draft loss without 
     await ui.waitFor(() => ui.editor())
     await ui.input(document.querySelector('.note-title'), 'Secret unsaved draft')
     await ui.act(async () => db.emit(null))
-    assert.ok(document.querySelector('#login-heading'))
+    assert.ok(document.querySelector('#home-heading'))
     assert.match(document.body.textContent, /session ended before some note changes/)
     assert.doesNotMatch(document.body.textContent, /Secret unsaved draft/)
     await ui.act(async () => db.emit('bob'))

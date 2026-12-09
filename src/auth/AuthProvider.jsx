@@ -11,6 +11,12 @@ export function AuthProvider({ children, client = supabase, configError = config
   const [retry, setRetry] = useState(0)
 
   useEffect(() => {
+    // Confirmation links may include an implicit-flow session fragment. This
+    // app deliberately requires manual login; do not retain those credentials
+    // in the address bar or adopt an account supplied by a link.
+    const fragment = new URLSearchParams(window.location.hash.slice(1))
+    if (fragment.has('access_token') || fragment.has('refresh_token'))
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     if (!client || configError) return
     let active = true
     let events = 0
@@ -121,6 +127,22 @@ export function AuthProvider({ children, client = supabase, configError = config
     }
   }
 
+  async function signUp(email, password) {
+    setError('')
+    try {
+      const { data, error: failure } = await client.auth.signUp({
+        email: email.trim(), password,
+        options: { emailRedirectTo: new URL(import.meta.env.BASE_URL || '/', window.location.origin).href },
+      })
+      if (failure) return { error: describeSupabaseError(failure, 'signup').message }
+      if (!data?.user && !data?.session) return { error: 'Could not create an account. Please try again.' }
+      if (data.session) setCandidate(data.session)
+      return { needsConfirmation: !data.session }
+    } catch (failure) {
+      return { error: describeSupabaseError(failure, 'signup').message }
+    }
+  }
+
   const user =
     candidate &&
     verified?.client === client &&
@@ -134,6 +156,7 @@ export function AuthProvider({ children, client = supabase, configError = config
         client,
         user,
         signIn,
+        signUp,
         signOut,
         error,
         reportSessionNotice: setError,

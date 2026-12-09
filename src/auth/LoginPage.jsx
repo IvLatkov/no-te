@@ -2,30 +2,36 @@ import { useState } from 'react'
 import Wordmark from '../components/Wordmark'
 import { useAuth } from './useAuth'
 
-export default function LoginPage() {
-  const { signIn, configError, error: sessionError, retry } = useAuth()
+export default function LoginPage({ mode = 'login', embedded = false, onSwitch }) {
+  const { signIn, signUp, configError, error: sessionError, retry } = useAuth()
+  const signup = mode === 'signup'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [sent, setSent] = useState(false)
 
   async function submit(event) {
     event.preventDefault()
     if (busy || configError) return
+    if (signup && password !== confirmation) { setError('Your passwords do not match.'); return }
     setBusy(true)
     setError('')
-    const failure = await signIn(email, password)
+    const result = signup ? await signUp(email, password) : { error: await signIn(email, password) }
     setPassword('')
-    setError(failure)
+    setConfirmation('')
+    setError(result.error || '')
+    if (!result.error && result.needsConfirmation) setSent(true)
     setBusy(false)
   }
 
+  const Container = embedded ? 'div' : 'main'
   return (
-    <main className="auth-screen">
-      <section className="auth-panel" aria-labelledby="login-heading">
-        <Wordmark className="auth-mark" />
-        <h1 id="login-heading">Sign in to No-Te</h1>
-        <p className="auth-description">Your quiet space for projects and notes.</p>
+    <Container className={embedded ? 'auth-embedded' : 'auth-screen'}>
+      <section className="auth-panel" aria-label={signup ? 'Sign up' : 'Log in'}>
+        {!embedded && <><Wordmark className="auth-mark" /><h1>{signup ? 'Create your account' : 'Sign in to No-Te'}</h1></>}
+        <p id={signup ? 'signup-heading' : 'login-heading'} className="auth-description">{signup ? 'A fresh space for your projects, tasks and notes.' : 'Your quiet space for projects and notes.'}</p>
         {configError && (
           <p className="storage-error" role="alert">
             {configError}
@@ -41,7 +47,11 @@ export default function LoginPage() {
             </button>
           </div>
         )}
-        <form onSubmit={submit} aria-busy={busy}>
+        {sent ? <div className="auth-confirmation" role="status">
+          <h3>Check your inbox</h3>
+          <p>Check your email for an account confirmation link, then return here to log in.</p>
+          <button type="button" className="button primary" onClick={() => onSwitch?.('login')}>Back to log in</button>
+        </div> : <form onSubmit={submit} aria-busy={busy}>
           <label htmlFor="login-email">Email</label>
           <input
             id="login-email"
@@ -58,23 +68,30 @@ export default function LoginPage() {
             id="login-password"
             name="password"
             type="password"
-            autoComplete="current-password"
+            autoComplete={signup ? 'new-password' : 'current-password'}
+            minLength={signup ? 8 : undefined}
+            aria-describedby={signup ? 'signup-password-help' : undefined}
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             disabled={busy || !!configError}
           />
+          {signup && <>
+            <p id="signup-password-help" className="auth-password-help">Use at least 8 characters, with uppercase and lowercase letters and a number.</p>
+            <label htmlFor="signup-confirm-password">Confirm password</label>
+            <input id="signup-confirm-password" name="confirm-password" type="password" autoComplete="new-password" required value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy || !!configError} />
+          </>}
           {error && (
             <p className="storage-error" role="alert">
               {error}
             </p>
           )}
           <button type="submit" className="button primary" disabled={busy || !!configError}>
-            {busy ? 'Signing in…' : 'Sign in'}
+            {busy ? (signup ? 'Creating account…' : 'Signing in…') : signup ? 'Create account' : 'Sign in'}
           </button>
-        </form>
-        <p className="auth-footnote">Sign in with your No-Te account.</p>
+        </form>}
+        {onSwitch && !sent && <p className="auth-footnote">{signup ? 'Already have an account? ' : 'New to No-Te? '}<button type="button" className="auth-text-button" onClick={() => onSwitch(signup ? 'login' : 'signup')} disabled={busy}>{signup ? 'Log in' : 'Sign up'}</button></p>}
       </section>
-    </main>
+    </Container>
   )
 }
