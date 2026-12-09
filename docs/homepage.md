@@ -1,8 +1,11 @@
 # Public homepage and account entry
 
-Guests see a responsive homepage using the existing cream/dusty-blue theme,
-wordmark and typography. Account actions stay in the top-right navigation. The
-workspace illustration is static example content; it contains no account data.
+Guests see a minimal responsive homepage using the existing cream/dusty-blue
+theme and typography: a large centered “No-te” above “Keep your projects, notes
+and tasks together.” Account actions stay in the top-right navigation. The
+title letters arrive with a staggered fade/rise, followed by a gentle floating
+motion. Reduced-motion preferences disable the animation. There are no feature
+sections, workspace illustrations, secondary calls to action or footer.
 Verified returning users continue directly to their existing workspace.
 Missing Auth configuration does not cover the public homepage with a dialog;
 account forms explain the configuration problem when opened and stay disabled.
