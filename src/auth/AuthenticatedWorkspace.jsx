@@ -272,7 +272,10 @@ export default function AuthenticatedWorkspace() {
             </button>
           )}
           {activePage === 'settings' ? (
-            <AccountSettings beforeSignOut={() => notesState.store.flush()} />
+            <AccountSettings beforeSignOut={() => notesState.store.flush()} onRestored={async () => {
+              const results = await Promise.all([store.load(), notesState.store.load()])
+              return results.every(Boolean)
+            }} />
           ) : activePage === 'dashboard' ? (
             <Dashboard
               projects={projects}
