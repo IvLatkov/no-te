@@ -132,6 +132,10 @@ The website is deployed and used as a personal workspace. Core task/documentatio
 
 See the [workflow guide](docs/task-workflow.md), [MCP guide](docs/no-te-mcp.md) and [historical development notes](docs/development-history.md) for more detail. The historical notes preserve earlier iterations; this README supersedes their older deployment/status statements.
 
+## Security reporting
+
+The production disclosure endpoint is intended to be `https://no-te.org/.well-known/security.txt` (RFC 9116). Before merging or deploying this change, configure and test delivery to `security@no-te.org`. Renew the expiry before 1 December 2027 and at least annually thereafter. After deployment, verify an unauthenticated HTTPS GET returns HTTP 200, `text/plain` and the actual file rather than the SPA fallback. Verify `dist/.well-known/security.txt` after the Vite build.
+
 ## Ownership and third-party assets
 
 The project currently has no root open-source license. Public visibility should not be read as a blanket grant to reuse all code or assets. App shortcuts use third-party brand icons; their sources and notices are listed in [official app assets](public/apps/SOURCES.md).
