@@ -1,0 +1,4 @@
+Contact: mailto:security@no-te.org
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: en, hr
+Canonical: https://no-te.org/.well-known/security.txt
