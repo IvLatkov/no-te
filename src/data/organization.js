@@ -101,7 +101,7 @@ export function removeTagFromNotes(notes, id) {
 export function selectTasks(tasks, { query = '', tagIds = [], sort = 'stored' } = {}) {
   const term = query.trim().toLocaleLowerCase()
   const result = tasks.filter(task => task.title.toLocaleLowerCase().includes(term) && tagIds.every(id => (task.tagIds || []).includes(id)))
-  if (sort === 'title') result.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
+  if (sort === 'title') result.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }) || a.id.localeCompare(b.id))
   if (sort === 'created' || sort === 'updated') {
     const key = sort === 'created' ? 'createdAt' : 'updatedAt'
     result.sort((a, b) => (b[key] || '').localeCompare(a[key] || '') || a.id.localeCompare(b.id))
