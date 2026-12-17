@@ -153,7 +153,7 @@ test('sign-out/account switches hide loaded cloud records and suppress a pending
     await ui.click(ui.byText('Refresh projects'))
     await paused
     await ui.act(async () => client.emit(null))
-    assert.ok(document.querySelector('#login-heading'))
+    assert.ok(document.querySelector('#home-heading'))
     assert.doesNotMatch(document.body.textContent, /Alice private project/)
     await ui.act(async () => {
       client.emit('bob')

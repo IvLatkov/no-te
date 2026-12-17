@@ -38,11 +38,28 @@ export function duplicateNote(note) {
 }
 
 export function noteText(node) {
-  if (!node || typeof node !== 'object') return ''
-  if (node.type === 'text') return typeof node.text === 'string' ? node.text : ''
-  if (node.type === 'hardBreak') return '\n'
-  const separator = ['paragraph', 'heading', 'codeBlock'].includes(node.type) ? '' : '\n'
-  return (Array.isArray(node.content) ? node.content : []).map(noteText).join(separator)
+  // Lists/search process saved JSON before the editor's schema preflight. Bound
+  // this traversal too, so malformed/deep documents cannot overflow the stack.
+  let remaining = 1000000
+  let visited = 0
+  function read(value, depth) {
+    if (remaining <= 0 || ++visited > 100000 || depth > 100 || !value || typeof value !== 'object') return ''
+    if (value.type === 'text' || value.type === 'hardBreak') {
+      const text = value.type === 'hardBreak' ? '\n' : typeof value.text === 'string' ? value.text : ''
+      const part = text.slice(0, remaining)
+      remaining -= part.length
+      return part
+    }
+    const separator = ['paragraph', 'heading', 'codeBlock'].includes(value.type) ? '' : '\n'
+    const parts = []
+    for (const child of Array.isArray(value.content) ? value.content : []) {
+      if (remaining <= 0 || visited >= 100000) break
+      if (parts.length && separator) { parts.push(separator); remaining -= separator.length }
+      parts.push(read(child, depth + 1))
+    }
+    return parts.join('')
+  }
+  return read(node, 0)
 }
 
 export function selectNotes(notes, { query = '', projectId = 'all', folderId = 'all', tagIds = [], sort = 'modified', projectNoteIds = [] } = {}) {

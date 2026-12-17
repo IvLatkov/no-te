@@ -19,6 +19,12 @@ export function describeSupabaseError(error, operation = 'request') {
       message: 'This account’s email must be confirmed before signing in.',
     }
   }
+  if (code === 'weak_password') {
+    return { kind: 'authentication', message: 'Choose a password with at least 8 characters, including uppercase and lowercase letters and a number.' }
+  }
+  if (operation === 'signup' && ['user_already_exists', 'email_exists'].includes(code)) {
+    return { kind: 'authentication', message: 'Unable to create an account with those details. Try logging in or use another email address.' }
+  }
   if (code === '42501' || (status === 403 && !['bad_jwt', 'session_not_found'].includes(code))) {
     return {
       kind: 'permission',
@@ -58,7 +64,9 @@ export function describeSupabaseError(error, operation = 'request') {
   return {
     kind: 'request',
     message:
-      operation === 'login'
+      operation === 'signup'
+        ? 'Could not create an account. Please try again later.'
+        : operation === 'login'
         ? 'Sign-in failed. Check your credentials or try again later.'
         : 'Supabase could not complete the request. Try again or check your project configuration.',
   }

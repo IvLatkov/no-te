@@ -130,6 +130,18 @@ test('API v1: rejects invalid, duplicate, unsupported and injection-shaped param
   assert.equal((await handler(request('projects?limit=100&offset=10000'))).status, 200)
 })
 
+test('API v1: malformed and oversized requests are rejected before upstream work', async () => {
+  const { handler, calls } = fixture()
+  assert.equal((await handler(request('search?q=' + 'x'.repeat(5000)))).status, 414)
+  assert.equal((await handler(request('projects?limit=invalid'))).status, 400)
+  assert.equal((await handler(request('projects?select=*'))).status, 400)
+  assert.equal(calls.length, 0, 'Invalid requests must not consume Auth or database requests')
+  const response = await handler(request('projects'))
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('x-frame-options'), 'DENY')
+  assert.equal(response.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'")
+})
+
 test('API v1: search groups bounded pages, omits note bodies and safely quotes filter syntax', async () => {
   const { handler, calls } = fixture()
   const term = 'a%_*(),."\\[x]+?^$|{2}'

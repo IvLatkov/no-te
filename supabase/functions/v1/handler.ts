@@ -19,6 +19,8 @@ export function createHandler(config: Configuration, fetcher: typeof fetch = fet
     const headers = new Headers({
       'Cache-Control': 'no-store', 'Vary': 'Origin',
       'X-Content-Type-Options': 'nosniff', 'X-Request-Id': crypto.randomUUID(),
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+      'X-Frame-Options': 'DENY',
     })
     const controller = new AbortController()
     const cancel = () => controller.abort()
@@ -26,6 +28,8 @@ export function createHandler(config: Configuration, fetcher: typeof fetch = fet
     if (req.signal.aborted) cancel()
     const timer = setTimeout(cancel, timeoutMs)
     try {
+      if (req.url.length > 4096)
+        throw new ApiError(414, 'URI_TOO_LONG', 'The request URL is too long.')
       const requestUrl = new URL(req.url)
       // Hosted, CLI-local and direct Deno paths. No arbitrary prefix matching.
       const path = requestUrl.pathname.replace(/^\/functions\/v1(?=\/)/, '')
@@ -48,9 +52,9 @@ export function createHandler(config: Configuration, fetcher: typeof fetch = fet
         return new Response(null, { status: 204, headers })
       }
       if (req.method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Only GET is supported.')
-      const { client, userId, token } = await authenticate(req, config, controller.signal, fetcher)
       const route = match[1] as Resource | 'search'
       const params = validate(requestUrl.searchParams, route)
+      const { client, userId, token } = await authenticate(req, config, controller.signal, fetcher)
       if (route === 'search') {
         const resources: Resource[] = ['projects', 'tasks', 'notes']
         const pages = await Promise.all(resources.map(resource => readPage(client, userId, token, resource, params, controller.signal)))

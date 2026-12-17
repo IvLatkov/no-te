@@ -1,12 +1,13 @@
 import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
-import LoginPage from './auth/LoginPage'
+import HomePage from './components/HomePage'
 import AuthenticatedWorkspace from './auth/AuthenticatedWorkspace'
 import ThemeProvider from './theme/ThemeProvider'
 import './App.css'
 import './projects.css'
 import './settings.css'
 import './auth.css'
+import './home.css'
 
 function AuthGate() {
   const { user, loading, configError } = useAuth()
@@ -16,7 +17,7 @@ function AuthGate() {
         <p role="status">Checking your session…</p>
       </main>
     )
-  if (configError || !user) return <LoginPage />
+  if (configError || !user) return <HomePage />
   // Reset all navigation and pending request state when accounts change.
   return <AuthenticatedWorkspace key={user.id} />
 }
