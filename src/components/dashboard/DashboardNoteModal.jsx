@@ -1,8 +1,7 @@
 import Modal from '../Modal'
 import DocumentationWorkspace from '../documentation/DocumentationWorkspace'
 import { useRef } from 'react'
-import DocumentResizeHandle from './DocumentResizeHandle'
-import { resetDocumentSize } from './documentWindow.js'
+import { resetModalSize } from '../modalResize.js'
 
 export default function DashboardNoteModal({ noteId, notesState, projects, organization, onOpenTask, onClose }) {
   const content = useRef(null)
@@ -11,7 +10,7 @@ export default function DashboardNoteModal({ noteId, notesState, projects, organ
   }
 
   return (
-    <Modal title="Documentation" className="dashboard-note-dialog" onClose={close} footer={<DocumentResizeHandle />}>
+    <Modal title="Documentation" className="dashboard-note-dialog" onClose={close}>
       <div ref={content}>
         <DocumentationWorkspace
           singleNote
@@ -21,7 +20,7 @@ export default function DashboardNoteModal({ noteId, notesState, projects, organ
           organization={organization}
           onOpenTask={onOpenTask}
           onExit={close}
-          onWidthChange={() => resetDocumentSize(content.current?.closest('dialog'))}
+          onWidthChange={() => resetModalSize(content.current?.closest('dialog'))}
         />
       </div>
     </Modal>

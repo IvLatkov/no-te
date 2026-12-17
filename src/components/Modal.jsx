@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
+import ModalResizeHandles from './ModalResizeHandles'
 
 export default function Modal({ title, onClose, children, error, className = '', footer }) {
   const dialog = useRef(null)
@@ -64,6 +65,7 @@ export default function Modal({ title, onClose, children, error, className = '',
         {children}
       </div>
       {footer}
+      <ModalResizeHandles dialogRef={dialog} />
     </dialog>
   )
 }
