@@ -73,3 +73,13 @@ test('dark lifted-blue links retain approximately 9.8:1 contrast on slate', cont
   assert.ok(ratio >= 9.7)
   context.diagnostic(`Lifted blue on slate: ${ratio.toFixed(2)}:1`)
 })
+
+for (const theme of ['light', 'dark']) test(`${theme} sidebar preserves text and focus contrast across navigation states`, context => {
+  for (const surface of ['--sidebar-background', '--sidebar-hover', '--sidebar-selected']) {
+    assert.ok(contrast('--sidebar-text', surface, theme) >= 4.5, `Navigation text on ${surface} must meet AA`)
+    assert.ok(contrast('--sidebar-focus', surface, theme) >= 3, `Keyboard focus on ${surface} must remain visible`)
+  }
+  const muted = contrast('--sidebar-muted', '--sidebar-background', theme)
+  assert.ok(muted >= 4.5, 'Muted navigation labels and section captions must remain readable')
+  context.diagnostic(`Muted sidebar text: ${muted.toFixed(2)}:1; selected text: ${contrast('--sidebar-text', '--sidebar-selected', theme).toFixed(2)}:1`)
+})

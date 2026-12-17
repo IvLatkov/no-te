@@ -92,9 +92,15 @@ export default function DashboardProjectPanels({
                         const card = event.currentTarget
                         const preview = card.cloneNode(true)
                         const width = card.getBoundingClientRect().width
+                        const styles = getComputedStyle(card)
                         preview.style.cssText = `position: fixed; top: 0; left: 0; z-index: 9999;
-                          pointer-events: none; width: ${width}px; background: #080910;
-                          color: #fff; border: 2px solid #b994ff; opacity: 1;`
+                          pointer-events: none; width: ${width}px;
+                          background: var(--dashboard-surface-card, var(--surface-base));
+                          color: var(--text-primary); border: 2px solid var(--dashboard-border-hover, var(--border-strong)); opacity: 1;`
+                        // The native drag image lives outside the dashboard's token scope.
+                        for (const token of ['--dashboard-surface-card', '--dashboard-border', '--dashboard-border-hover', '--dashboard-type-card', '--dashboard-type-meta']) {
+                          preview.style.setProperty(token, styles.getPropertyValue(token))
+                        }
                         preview.setAttribute('aria-hidden', 'true')
                         document.body.append(preview)
                         event.dataTransfer.setDragImage(preview, 16, 16)
