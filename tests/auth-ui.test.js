@@ -16,6 +16,14 @@ function fakeSupabase() {
     signupError: null,
     signupCalls: [],
     signupSession: false,
+    recoveryCalls: [],
+    resetCalls: [],
+    passwordCalls: [],
+    recoveryError: null,
+    resetError: null,
+    passwordError: null,
+    confirmed: true,
+    initialEvent: false,
     queries: [],
     emit(value) {
       session = value
@@ -25,12 +33,13 @@ function fakeSupabase() {
       return {
         access_token: `test-token-${id}`,
         expires_at,
-        user: { id, email: `${id}@example.com` },
+        user: { id, email: `${id}@example.com`, email_confirmed_at: fake.confirmed ? new Date().toISOString() : null },
       }
     },
     auth: {
       onAuthStateChange(listener) {
         listeners.add((_event, value) => listener(_event, value))
+        if (fake.initialEvent) queueMicrotask(() => listener('INITIAL_SESSION', session))
         const handler = [...listeners].at(-1)
         return {
           data: {
@@ -62,6 +71,21 @@ function fakeSupabase() {
         const value = fake.signupSession ? fake.session() : null
         if (value) fake.emit(value)
         return { data: { user: { id: 'new-user' }, session: value }, error: null }
+      },
+      async setSession(input) {
+        fake.recoveryCalls.push(input)
+        if (fake.recoveryError) return { data: { session: null }, error: fake.recoveryError }
+        const value = fake.session()
+        fake.emit(value)
+        return { data: { session: value }, error: null }
+      },
+      async resetPasswordForEmail(email, options) {
+        fake.resetCalls.push({ email, options })
+        return { error: fake.resetError }
+      },
+      async updateUser(input) {
+        fake.passwordCalls.push(input)
+        return { error: fake.passwordError }
       },
       async signOut(options) {
         assert.deepEqual(options, { scope: 'local' })
@@ -365,4 +389,151 @@ test('unverified cached sessions stay gated and retry can restore a verified ses
   } finally {
     await ui.close()
   }
+})
+
+test('email-unconfirmed sessions cannot open a workspace even when the SDK returns a session', async () => {
+  const client = fakeSupabase()
+  client.confirmed = false
+  client.emit(client.session())
+  const ui = await uiHarness('test-email-confirmation-gate', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    await ui.mount()
+    assert.equal(document.querySelector('.sidebar'), null)
+    assert.equal(client.queries.length, 0)
+    assert.match(document.body.textContent, /Confirm your email/)
+  } finally { await ui.close() }
+})
+
+test('forgot password sends the approved redirect and uses an account-neutral success message', async () => {
+  const client = fakeSupabase()
+  const ui = await uiHarness('test-password-reset-request', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    await ui.mount()
+    await ui.click(document.querySelector('.home-login'))
+    await ui.click(ui.byText('Forgot password?'))
+    await ui.input(document.querySelector('#reset-email'), 'new@example.com')
+    await ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    assert.deepEqual(client.resetCalls, [{ email: 'new@example.com', options: { redirectTo: 'http://localhost/' } }])
+    assert.match(document.querySelector('[role="status"]').textContent, /If an account exists/)
+    assert.equal(document.querySelector('.sidebar'), null)
+    await ui.click(ui.byText('Back to log in'))
+    assert.ok(document.querySelector('#login-email'))
+  } finally { await ui.close() }
+})
+
+test('recovery links reset the verified account password while the workspace stays gated, including Strict Mode and reload', async () => {
+  const client = fakeSupabase()
+  const ui = await uiHarness('test-password-recovery-link', { module: '/src/App.jsx', strictMode: true, props: { client, configError: '' } })
+  const submit = () => ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  try {
+    window.history.replaceState(null, '', '/#access_token=recovery-token&refresh_token=recovery-refresh&type=recovery')
+    await ui.mount()
+    await ui.waitFor(() => document.querySelector('#reset-password'))
+    assert.equal(window.location.hash, '')
+    assert.equal(client.recoveryCalls.length, 1)
+    assert.deepEqual(client.recoveryCalls[0], { access_token: 'recovery-token', refresh_token: 'recovery-refresh' })
+    assert.equal(client.queries.length, 0)
+    assert.equal(document.querySelector('.sidebar'), null)
+    await ui.mount()
+    await ui.waitFor(() => document.querySelector('#reset-password'))
+    assert.equal(document.querySelector('.sidebar'), null)
+    await ui.input(document.querySelector('#reset-password'), 'NewPassword42!')
+    await ui.input(document.querySelector('#reset-confirm-password'), 'Different42!')
+    await submit()
+    assert.equal(client.passwordCalls.length, 0)
+    assert.match(document.body.textContent, /do not match/)
+    await ui.input(document.querySelector('#reset-confirm-password'), 'NewPassword42!')
+    client.passwordError = { code: 'weak_password', status: 422, message: 'PRIVATE BACKEND DETAILS' }
+    await submit()
+    assert.match(document.body.textContent, /at least 8 characters/)
+    assert.doesNotMatch(document.body.textContent, /PRIVATE BACKEND DETAILS/)
+    client.passwordError = null
+    await ui.input(document.querySelector('#reset-password'), 'NewPassword42!')
+    await ui.input(document.querySelector('#reset-confirm-password'), 'NewPassword42!')
+    await submit()
+    assert.match(document.body.textContent, /Password updated/)
+    assert.equal(document.querySelector('input[type="password"]'), null)
+    assert.equal(document.querySelector('.sidebar'), null)
+    await ui.click(ui.byText('Back to log in'))
+    assert.equal(window.sessionStorage.getItem('no-te:password-recovery'), null)
+    assert.ok(document.querySelector('#home-heading'))
+    assert.equal(document.querySelector('.sidebar'), null)
+  } finally { await ui.close() }
+})
+
+test('rejected recovery credentials and expired email links remain gated with sanitized errors', async () => {
+  const client = fakeSupabase()
+  client.initialEvent = true
+  client.recoveryError = { code: 'bad_jwt', status: 401, message: 'SECRET TOKEN DETAILS' }
+  const ui = await uiHarness('test-recovery-invalid-link', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    window.history.replaceState(null, '', '/#access_token=invalid&refresh_token=invalid&type=recovery')
+    await ui.mount()
+    assert.equal(window.location.hash, '')
+    assert.equal(document.querySelector('#reset-password'), null)
+    assert.equal(document.querySelector('.sidebar'), null)
+    assert.equal(client.passwordCalls.length, 0)
+    assert.doesNotMatch(document.body.textContent, /SECRET TOKEN DETAILS/)
+    await ui.click(ui.byText('Back to log in'))
+    window.history.replaceState(null, '', '/#error=access_denied&error_code=otp_expired&error_description=SECRET')
+    await ui.mount()
+    assert.equal(window.location.hash, '')
+    assert.match(document.body.textContent, /invalid or has expired/)
+    assert.doesNotMatch(document.body.textContent, /SECRET/)
+  } finally { await ui.close() }
+})
+
+test('reset request errors can be retried without exposing account or server details', async () => {
+  const client = fakeSupabase()
+  client.resetError = { status: 429, message: 'SECRET SMTP DETAILS' }
+  const ui = await uiHarness('test-reset-request-errors', { module: '/src/App.jsx', props: { client, configError: '' } })
+  const submit = () => ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  try {
+    await ui.mount()
+    await ui.click(document.querySelector('.home-login'))
+    await ui.click(ui.byText('Forgot password?'))
+    await ui.input(document.querySelector('#reset-email'), 'new@example.com')
+    await submit()
+    assert.match(document.body.textContent, /Too many attempts/)
+    assert.doesNotMatch(document.body.textContent, /SECRET SMTP DETAILS/)
+    assert.ok(document.querySelector('#reset-email'))
+    client.resetError = null
+    await submit()
+    assert.match(document.querySelector('[role="status"]').textContent, /If an account exists/)
+  } finally { await ui.close() }
+})
+
+test('recovery requires server identity verification before offering password updates', async () => {
+  const client = fakeSupabase()
+  client.identityError = { status: 401, message: 'PRIVATE BACKEND DETAILS' }
+  const ui = await uiHarness('test-reset-identity-required', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    window.history.replaceState(null, '', '/#access_token=recovery-token&refresh_token=recovery-refresh&type=recovery')
+    await ui.mount()
+    assert.equal(document.querySelector('#reset-password'), null)
+    assert.equal(document.querySelector('.sidebar'), null)
+    assert.equal(client.queries.length, 0)
+    assert.equal(client.passwordCalls.length, 0)
+    assert.doesNotMatch(document.body.textContent, /PRIVATE BACKEND DETAILS/)
+  } finally { await ui.close() }
+})
+
+test('cancelling recovery suppresses a late session result and keeps the account signed out', async () => {
+  const client = fakeSupabase()
+  let resolveRecovery
+  client.auth.setSession = () => {
+    client.emit(client.session())
+    return new Promise(resolve => { resolveRecovery = resolve })
+  }
+  const ui = await uiHarness('test-reset-cancel-race', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    window.history.replaceState(null, '', '/#access_token=recovery-token&refresh_token=recovery-refresh&type=recovery')
+    await ui.mount()
+    await ui.click(ui.byText('Back to log in'))
+    await ui.act(async () => resolveRecovery({ data: { session: client.session() }, error: null }))
+    assert.ok(document.querySelector('#home-heading'))
+    assert.equal(document.querySelector('.sidebar'), null)
+    assert.equal(client.queries.length, 0)
+    assert.equal(window.sessionStorage.getItem('no-te:password-recovery'), null)
+  } finally { await ui.close() }
 })

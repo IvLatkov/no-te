@@ -1,41 +1,81 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase, configurationError } from '../lib/supabaseClient'
 import { describeSupabaseError } from '../lib/supabaseErrors'
 
 import { AuthContext } from './AuthContext'
 
+const recoveryKey = 'no-te:password-recovery'
+
+function savedRecoveryAccount() {
+  try { return window.sessionStorage.getItem(recoveryKey) || '' } catch { return '' }
+}
+
+function saveRecoveryAccount(id) {
+  try {
+    if (id) window.sessionStorage.setItem(recoveryKey, id)
+    else window.sessionStorage.removeItem(recoveryKey)
+  } catch { /* Recovery still works when browser storage is unavailable. */ }
+}
+
 export function AuthProvider({ children, client = supabase, configError = configurationError }) {
   const [candidate, setCandidate] = useState(undefined)
   const [verified, setVerified] = useState(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has('error')
+    ? 'This email link is invalid or has expired. Request a new link.' : '')
   const [retry, setRetry] = useState(0)
+  const [recovering, setRecovering] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery' || !!savedRecoveryAccount())
+  const [recoveryAccount, setRecoveryAccount] = useState(savedRecoveryAccount)
+  const initialization = useRef(null)
 
   useEffect(() => {
-    // Confirmation links may include an implicit-flow session fragment. This
-    // app deliberately requires manual login; do not retain those credentials
-    // in the address bar or adopt an account supplied by a link.
+    // Signup requires manual login. Recovery credentials are accepted only in
+    // the dedicated password-reset screen, which never opens the workspace.
     const fragment = new URLSearchParams(window.location.hash.slice(1))
-    if (fragment.has('access_token') || fragment.has('refresh_token'))
+    if (fragment.has('access_token') || fragment.has('refresh_token') || fragment.has('error'))
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     if (!client || configError) return
     let active = true
     let events = 0
+    let latestToken
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((event, session) => {
       // Keep this callback synchronous; Auth calls run in effects outside its lock.
       events += 1
+      latestToken = session?.access_token
       if (active) {
-        setError('')
+        if (event !== 'INITIAL_SESSION') setError('')
+        if (event === 'PASSWORD_RECOVERY' && session) {
+          setRecovering(true)
+          setRecoveryAccount(session.user.id)
+          saveRecoveryAccount(session.user.id)
+        }
         if (!session) setVerified(null)
         setCandidate(session ? { ...session, continuity: event === 'TOKEN_REFRESHED' } : null)
       }
     })
+    if (!initialization.current || initialization.current.client !== client) {
+      const recoveryLink = fragment.get('type') === 'recovery'
+      if (recoveryLink) {
+        const promise = fragment.get('access_token') && fragment.get('refresh_token')
+          ? client.auth.setSession({ access_token: fragment.get('access_token'), refresh_token: fragment.get('refresh_token') })
+          : Promise.resolve({ data: { session: null }, error: { code: 'bad_jwt', status: 401 } })
+        initialization.current = { promise, recoveryLink, client }
+      } else {
+        initialization.current = { promise: client.auth.getSession(), recoveryLink, client }
+      }
+    }
+    const { promise, recoveryLink } = initialization.current
     const version = events
-    client.auth
-      .getSession()
+    promise
       .then(({ data, error: failure }) => {
-        if (!active || events !== version) return
+        if (!active) return
+        if (events !== version && (!recoveryLink || data.session?.access_token !== latestToken)) return
+        if (recoveryLink && !failure && data.session) {
+          setRecoveryAccount(data.session.user.id)
+          saveRecoveryAccount(data.session.user.id)
+        }
         if (failure) setError(describeSupabaseError(failure).message)
         setCandidate(failure ? null : data.session)
       })
@@ -64,6 +104,10 @@ export function AuthProvider({ children, client = supabase, configError = config
               ? describeSupabaseError(failure).message
               : 'Unable to verify this account. Sign in again.',
           )
+          setCandidate(null)
+        } else if (!data.user.email_confirmed_at) {
+          setError('Confirm your email before signing in. Check your inbox for the confirmation link.')
+          setVerified(null)
           setCandidate(null)
         } else {
           if (candidate.expires_at && candidate.expires_at * 1000 <= Date.now()) {
@@ -121,6 +165,9 @@ export function AuthProvider({ children, client = supabase, configError = config
       setCandidate(null)
       setVerified(null)
       setError('')
+      setRecovering(false)
+      setRecoveryAccount('')
+      saveRecoveryAccount('')
       return ''
     } catch (failure) {
       return describeSupabaseError(failure).message
@@ -143,6 +190,28 @@ export function AuthProvider({ children, client = supabase, configError = config
     }
   }
 
+  async function requestPasswordReset(email) {
+    try {
+      const { error: failure } = await client.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: new URL(import.meta.env.BASE_URL || '/', window.location.origin).href,
+      })
+      return failure ? describeSupabaseError(failure).message : ''
+    } catch (failure) {
+      return describeSupabaseError(failure).message
+    }
+  }
+
+  async function updatePassword(password) {
+    if (!recovering || !user || recoveryAccount !== user.id)
+      return 'Open a valid password-reset link from your email first.'
+    try {
+      const { error: failure } = await client.auth.updateUser({ password })
+      return failure ? describeSupabaseError(failure).message : ''
+    } catch (failure) {
+      return describeSupabaseError(failure).message
+    }
+  }
+
   const user =
     candidate &&
     verified?.client === client &&
@@ -158,6 +227,10 @@ export function AuthProvider({ children, client = supabase, configError = config
         signIn,
         signUp,
         signOut,
+        recovering,
+        recoveryReady: !!user && recoveryAccount === user.id,
+        requestPasswordReset,
+        updatePassword,
         error,
         reportSessionNotice: setError,
         configError: configError || (!client ? 'Supabase is not configured.' : ''),
@@ -166,6 +239,7 @@ export function AuthProvider({ children, client = supabase, configError = config
           setError('')
           setCandidate(undefined)
           setVerified(null)
+          initialization.current = null
           setRetry((value) => value + 1)
         },
       }}

@@ -49,7 +49,7 @@ export default function LoginPage({ mode = 'login', embedded = false, onSwitch }
         )}
         {sent ? <div className="auth-confirmation" role="status">
           <h3>Check your inbox</h3>
-          <p>Check your email for an account confirmation link, then return here to log in.</p>
+          <p>Open the confirmation link in your email to verify your address, then return here to log in. Your workspace becomes available after verification.</p>
           <button type="button" className="button primary" onClick={() => onSwitch?.('login')}>Back to log in</button>
         </div> : <form onSubmit={submit} aria-busy={busy}>
           <label htmlFor="login-email">Email</label>
@@ -90,6 +90,7 @@ export default function LoginPage({ mode = 'login', embedded = false, onSwitch }
             {busy ? (signup ? 'Creating account…' : 'Signing in…') : signup ? 'Create account' : 'Sign in'}
           </button>
         </form>}
+        {onSwitch && !signup && <p className="auth-footnote"><button type="button" className="auth-text-button" onClick={() => onSwitch('recovery')} disabled={busy}>Forgot password?</button></p>}
         {onSwitch && !sent && <p className="auth-footnote">{signup ? 'Already have an account? ' : 'New to No-Te? '}<button type="button" className="auth-text-button" onClick={() => onSwitch(signup ? 'login' : 'signup')} disabled={busy}>{signup ? 'Log in' : 'Sign up'}</button></p>}
       </section>
     </Container>

@@ -3,6 +3,7 @@ import { ArrowRight, FileText, Folder, SquarePen } from 'lucide-react'
 import Modal from './Modal'
 import Wordmark from './Wordmark'
 import LoginPage from '../auth/LoginPage'
+import PasswordRecovery from '../auth/PasswordRecovery'
 import { useAuth } from '../auth/useAuth'
 
 export default function HomePage() {
@@ -47,8 +48,9 @@ export default function HomePage() {
         </section>
       </main>
       {authView && (
-        <Modal title={authView === 'signup' ? 'Create your account' : 'Log in to No-Te'} onClose={() => setAuthView(null)} className="home-auth-modal">
-          <LoginPage key={authView} mode={authView} embedded onSwitch={setAuthView} />
+        <Modal title={authView === 'signup' ? 'Create your account' : authView === 'recovery' ? 'Reset your password' : 'Log in to No-Te'} onClose={() => setAuthView(null)} className="home-auth-modal">
+          {authView === 'recovery' ? <PasswordRecovery onBack={() => setAuthView('login')} />
+            : <LoginPage key={authView} mode={authView} embedded onSwitch={setAuthView} />}
         </Modal>
       )}
     </div>

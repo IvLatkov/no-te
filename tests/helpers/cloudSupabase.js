@@ -22,7 +22,7 @@ export function cloudSupabase() {
         ? {
             access_token: token || `test-${id}`,
             expires_at: Math.floor(Date.now() / 1000) + 3600,
-            user: { id, email: `${id}@example.com` },
+            user: { id, email: `${id}@example.com`, email_confirmed_at: '2026-01-01T00:00:00Z' },
           }
         : null
       for (const callback of listeners)
@@ -31,7 +31,7 @@ export function cloudSupabase() {
     auth: {
       async getUser(token) {
         const id = token?.startsWith('test-') ? token.slice(5).split('#')[0] : null
-        const user = id ? { id, email: `${id}@example.com` } : session?.user
+        const user = id ? { id, email: `${id}@example.com`, email_confirmed_at: '2026-01-01T00:00:00Z' } : session?.user
         return { data: { user }, error: user ? null : { status: 401 } }
       },
       async getSession() {

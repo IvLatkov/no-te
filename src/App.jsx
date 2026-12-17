@@ -2,6 +2,7 @@ import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
 import HomePage from './components/HomePage'
 import AuthenticatedWorkspace from './auth/AuthenticatedWorkspace'
+import PasswordRecovery from './auth/PasswordRecovery'
 import ThemeProvider from './theme/ThemeProvider'
 import './App.css'
 import './projects.css'
@@ -10,7 +11,8 @@ import './auth.css'
 import './home.css'
 
 function AuthGate() {
-  const { user, loading, configError } = useAuth()
+  const { user, loading, configError, recovering } = useAuth()
+  if (recovering) return <PasswordRecovery />
   if (loading)
     return (
       <main className="auth-screen">
