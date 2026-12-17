@@ -191,6 +191,23 @@
   border-radius: 50%;
   background: var(--secondary);
 }
+.workspace-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.workspace-account-actions .workspace-sign-out {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .main-content {
   display: grid;
   place-items: center;
