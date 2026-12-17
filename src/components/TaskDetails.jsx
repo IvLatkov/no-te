@@ -60,6 +60,7 @@ export default function TaskDetails({
   return (
     <>
       <Modal
+        movable
         title="Task details"
         className="task-details-modal"
         error={formError}

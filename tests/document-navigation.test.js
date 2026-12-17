@@ -192,6 +192,17 @@ test('dashboard documentation window widens and Escape in document search keeps 
       Object.defineProperty(event, 'pointerId', { value: 1 })
       target.dispatchEvent(event)
     }
+    const heading = dialog.querySelector('.modal-heading')
+    await ui.act(async () => {
+      pointer('pointerdown', 200, 100, heading)
+      pointer('pointermove', 260, 140, heading)
+      pointer('pointerup', 260, 140, heading)
+    })
+    assert.equal(dialog.style.left, '240px')
+    assert.equal(dialog.style.top, '120px')
+    assert.equal(dialog.style.width, '900px')
+    assert.equal(ui.editor().getJSON().content.length, content.content.length, 'Moving preserves document content')
+    await ui.act(async () => handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })))
     await ui.act(async () => pointer('pointerdown', 100, 100))
     await ui.act(async () => pointer('pointermove', 260, 180))
     await ui.act(async () => pointer('pointerup', 260, 180))

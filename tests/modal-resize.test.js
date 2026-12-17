@@ -6,6 +6,63 @@ import { uiHarness } from './helpers/uiHarness.js'
 const origin = { left: 200, top: 150, width: 470, height: 400 }
 const viewport = { innerWidth: 1200, innerHeight: 900 }
 
+test('task windows move by their title, stay on screen, ignore controls and other pointers, and still resize', async () => {
+  let closed = 0
+  const ui = await uiHarness('modal-move-task', { module: '/src/components/TaskModal.jsx', props: { onSave() {}, onClose() { closed++ } } })
+  try {
+    await ui.mount()
+    const dialog = document.querySelector('dialog')
+    const heading = dialog.querySelector('.modal-heading')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
+    dialog.getBoundingClientRect = () => Object.fromEntries(Object.entries(origin).map(([key, fallback]) => [key, parseFloat(dialog.style[key]) || fallback]))
+    function pointer(target, type, x, y, pointerId = 1) {
+      const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'pointerId', { value: pointerId })
+      target.dispatchEvent(event)
+    }
+    await ui.act(async () => {
+      pointer(heading.querySelector('h2'), 'pointerdown', 250, 180)
+      pointer(heading, 'pointermove', 350, 230, 2)
+      pointer(heading, 'pointerup', 350, 230, 2)
+    })
+    assert.equal(dialog.style.left, '')
+    await ui.act(async () => {
+      pointer(heading, 'pointermove', 350, 230)
+      pointer(heading, 'pointerup', 350, 230)
+    })
+    assert.equal(dialog.style.left, '300px')
+    assert.equal(dialog.style.top, '200px')
+    assert.equal(dialog.style.width, '470px')
+    assert.equal(dialog.style.height, '400px')
+    assert.equal(dialog.classList.contains('is-moving'), false)
+    await ui.act(async () => {
+      pointer(heading, 'pointerdown', 350, 230)
+      pointer(heading, 'pointermove', 5000, -5000)
+      pointer(heading, 'pointercancel', 5000, -5000)
+    })
+    assert.equal(dialog.style.left, '718px')
+    assert.equal(dialog.style.top, '12px')
+    const geometry = dialog.style.cssText
+    await ui.act(async () => {
+      pointer(ui.byLabel('Close dialog'), 'pointerdown', 700, 30)
+      pointer(heading, 'pointermove', 100, 100)
+      pointer(heading, 'pointerup', 100, 100)
+    })
+    assert.equal(dialog.style.cssText, geometry)
+    assert.equal(closed, 0)
+    await ui.act(async () => ui.byLabel('Resize dialog from bottom edge').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
+    assert.equal(dialog.style.height, '432px')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 })
+    await ui.act(async () => window.dispatchEvent(new Event('resize')))
+    assert.equal(dialog.style.left, '12px')
+    assert.equal(dialog.style.width, '366px')
+    await ui.click(ui.byLabel('Close dialog'))
+    assert.equal(closed, 1)
+  } finally { await ui.close() }
+})
+
 test('each modal edge keeps the opposite edge fixed and respects minimum size and viewport limits', () => {
   assert.deepEqual(resizeModalBounds(origin, 'right', 100, 70, viewport), { ...origin, width: 570 })
   assert.deepEqual(resizeModalBounds(origin, 'bottom', 100, 70, viewport), { ...origin, height: 470 })

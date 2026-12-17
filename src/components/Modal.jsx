@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import ModalResizeHandles from './ModalResizeHandles'
+import useModalMove from './useModalMove'
 
-export default function Modal({ title, onClose, children, error, className = '', footer }) {
+export default function Modal({ title, onClose, children, error, className = '', footer, movable = false }) {
   const dialog = useRef(null)
+  const moveHandlers = useModalMove(dialog, movable)
   // Capture before children's autoFocus runs during the commit phase.
   const previousFocus = useRef(typeof document === 'undefined' ? null : document.activeElement)
   const titleId = useId()
@@ -51,7 +53,7 @@ export default function Modal({ title, onClose, children, error, className = '',
       }}
     >
       <div className="modal-body">
-        <div className="modal-heading">
+        <div className={`modal-heading${movable ? ' modal-heading-movable' : ''}`} {...moveHandlers}>
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}>
             <X size={19} />
