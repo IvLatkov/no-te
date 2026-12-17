@@ -184,6 +184,32 @@ test('authentication gates production UI, handles invalid login, restores sessio
   }
 })
 
+test('header sign out works from the dashboard, preserves the session on failure and returns to the homepage on retry', async () => {
+  const client = fakeSupabase()
+  client.emit(client.session())
+  const ui = await uiHarness('test-header-sign-out', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    await ui.mount()
+    await ui.waitFor(() => document.querySelector('.workspace-sign-out'))
+    const actions = document.querySelector('.workspace-account-actions')
+    assert.match(actions.textContent, /Account workspace/)
+    const button = actions.querySelector('button')
+    assert.equal(button.textContent.trim(), 'Sign out')
+    assert.match(document.querySelector('.page-label').textContent, /Dashboard/)
+    client.logoutError = { status: 0 }
+    await ui.click(button)
+    assert.ok(document.querySelector('.sidebar'))
+    assert.equal(button.disabled, false)
+    assert.match(document.querySelector('[role="alert"]').textContent, /connection/)
+    client.logoutError = null
+    await ui.click(button)
+    assert.ok(document.querySelector('#home-heading'))
+    assert.equal(document.querySelector('.workspace-header'), null)
+  } finally {
+    await ui.close()
+  }
+})
+
 test('homepage exposes account actions, keeps private data gated, and restores focus after Escape', async () => {
   const client = fakeSupabase()
   const ui = await uiHarness('test-public-homepage', { module: '/src/App.jsx', props: { client, configError: '' } })

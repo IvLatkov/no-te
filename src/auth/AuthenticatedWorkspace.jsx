@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BookOpen, House, Layers, Menu, Settings, X } from 'lucide-react'
+import { BookOpen, House, Layers, LogOut, Menu, Settings, X } from 'lucide-react'
 import Sidebar from '../components/Sidebar'
 import Dashboard from '../components/dashboard/Dashboard'
 import AccountSettings from './AccountSettings'
@@ -38,7 +38,7 @@ const pages = {
 
 // Only cloud stores mount here. Legacy storage remains quarantined.
 export default function AuthenticatedWorkspace() {
-  const { client, user, reportSessionNotice } = useAuth()
+  const { client, user, reportSessionNotice, signOut } = useAuth()
   const cloud = useCloudProjects(client, user.id)
   const { store, loading, busy, error, mutationError, readOnly } = cloud
   const notesState = useCloudDocumentation(client, user.id, reportSessionNotice)
@@ -63,6 +63,8 @@ export default function AuthenticatedWorkspace() {
   const [noteRequest, setNoteRequest] = useState(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
   useEffect(() => startCloudRefresh(store, notesState.store), [store, notesState.store])
   useEffect(() => {
     // Wait for a successful owned-project read before invalidating a saved choice.
@@ -103,6 +105,21 @@ export default function AuthenticatedWorkspace() {
     const ok = await operation()
     if (ok) await notesState.store.load()
     return ok
+  }
+  async function logout() {
+    if (signingOut || busy || notesState.busy) return
+    setSigningOut(true)
+    setSignOutError('')
+    if (!(await notesState.store.flush())) {
+      setSignOutError('Your notes could not be saved. Retry saving before signing out; your draft is still open.')
+      setSigningOut(false)
+      return
+    }
+    const failure = await signOut()
+    if (failure) {
+      setSignOutError(failure)
+      setSigningOut(false)
+    }
   }
   async function navigate(page) {
     if (busy || notesState.busy || !(await notesState.store.flush())) return false
@@ -231,15 +248,22 @@ export default function AuthenticatedWorkspace() {
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
           <span className="page-label">{project?.name ?? pages[activePage].label}</span>
-          <span className="workspace-label">
-            <span /> Account workspace
-          </span>
+          <div className="workspace-account-actions">
+            <span className="workspace-label">
+              <span /> Account workspace
+            </span>
+            <button type="button" className="button secondary workspace-sign-out" onClick={logout} disabled={signingOut || busy || notesState.busy}>
+              <LogOut size={15} aria-hidden="true" />
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
         </header>
         <main
           id="main-content"
           tabIndex={-1}
           className={`main-content${activePage === 'settings' ? ' content-settings' : activePage === 'projects' ? ' content-projects' : activePage === 'documentation' ? ' content-documentation' : ' content-dashboard'}`}
         >
+          {signOutError && <p className="storage-error" role="alert">{signOutError}</p>}
           {(error || (!modal && mutationError)) && (
             <div role="alert" className="storage-error">
               {error || mutationError}
