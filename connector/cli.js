@@ -1,11 +1,13 @@
 import { createInterface, emitKeypressEvents } from 'node:readline'
 import { realpath } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { loadConfig, saveConfig, repositoryBinding, configPath } from './config.js'
 import { createAuth, credentialStore, memoryStore, supabaseClient } from './auth.js'
 import { createService } from './service.js'
+import { createAccountService } from './account.js'
 import { createServer } from './server.js'
 import { checkDatabase, fail, safeError } from './errors.js'
 
@@ -34,19 +36,24 @@ async function prompt(label, hidden = false) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2)
-  if (!['configure', 'configure-documents', 'login', 'logout', 'serve', 'check'].includes(command)) fail('USAGE', 'Usage: node connector/cli.js configure|configure-documents [--repo PATH]|login [--session-only]|logout|serve [--repo PATH]|check [--repo PATH]')
+  if (!['configure', 'configure-documents', 'login', 'logout', 'serve', 'check'].includes(command)) fail('USAGE', 'Usage: node connector/cli.js configure [--account]|configure-documents [--repo PATH]|login [--session-only]|logout|serve|check [--repo PATH|--account]')
   const sessionOnly = command === 'login' && args.length === 1 && args[0] === '--session-only'
+  const accountMode = ['configure', 'serve', 'check'].includes(command) && args.length === 1 && args[0] === '--account'
   const repositoryArgs = ['serve', 'check', 'configure-documents'].includes(command) && args.length === 2 && args[0] === '--repo'
-  if (args.length && !sessionOnly && !repositoryArgs) fail('USAGE', 'Unexpected arguments. Credentials must only be entered at interactive prompts.')
+  if (args.length && !sessionOnly && !repositoryArgs && !accountMode) fail('USAGE', 'Unexpected arguments. Credentials must only be entered at interactive prompts.')
   if (command === 'configure') {
     const url = await prompt('Supabase HTTPS project URL: ')
     const publishableKey = await prompt('Supabase publishable key (never a secret key): ')
+    // Keep existing mappings only after validating the existing configuration.
+    const previous = existsSync(configPath) ? await loadConfig() : undefined
+    if (previous && (previous.url !== url || previous.publishableKey !== publishableKey)) fail('CONFIGURATION', 'Existing configuration uses a different Supabase project. Review it privately before replacing it.')
+    if (accountMode) {
+      await saveConfig({ url, publishableKey, mappings: previous?.mappings || [] })
+      process.stderr.write(`Account configuration saved outside Git: ${configPath}\n`)
+      return
+    }
     const repository = await realpath(await prompt('Absolute local repository path: '))
     const projectId = await prompt('Permitted No-Te project UUID: ')
-    // Keep existing mappings only after validating the existing configuration.
-    let previous
-    try { previous = await loadConfig() } catch { /* First-time setup. */ }
-    if (previous && (previous.url !== url || previous.publishableKey !== publishableKey)) fail('CONFIGURATION', 'Existing configuration uses a different Supabase project. Review it privately before replacing it.')
     const oldMapping = previous?.mappings.find(mapping => mapping.repository.toLowerCase() === repository.toLowerCase())
     const mappings = (previous?.mappings || []).filter(mapping => mapping.repository.toLowerCase() !== repository.toLowerCase())
     await saveConfig({ url, publishableKey, mappings: [...mappings, { ...(oldMapping?.projectId === projectId ? oldMapping : {}), repository, projectId }] })
@@ -90,8 +97,10 @@ async function main() {
     return
   }
   if (command === 'logout') { await auth.logout(); process.stderr.write('Local credentials cleared; logout completed.\n'); return }
-  const binding = await repositoryBinding(config, repositoryArgs ? args[1] : process.cwd())
-  const service = createService(auth, binding.projectId, { documentationPolicy: binding.documentationPolicy })
+  const binding = accountMode ? null : await repositoryBinding(config, repositoryArgs ? args[1] : process.cwd())
+  const service = accountMode
+    ? createAccountService(auth, config)
+    : createService(auth, binding.projectId, { documentationPolicy: binding.documentationPolicy })
   if (command === 'configure-documents') {
     await service.listProjects()
     const user = await auth.ensure()
@@ -120,10 +129,12 @@ async function main() {
   }
   if (command === 'check') {
     await service.listProjects()
-    process.stderr.write('Authenticated identity and permitted project read verified. Completion RPC has not been executed or verified against production.\n')
+    process.stderr.write(accountMode
+      ? 'Authenticated account and owned-project discovery verified.\n'
+      : 'Authenticated identity and permitted project read verified. Completion RPC has not been executed or verified against production.\n')
     return
   }
-  serveStdio(() => createServer(service), { onerror: () => process.stderr.write('No-Te MCP protocol error.\n') })
+  serveStdio(() => createServer(service, { scope: accountMode ? 'account' : 'repository' }), { onerror: () => process.stderr.write('No-Te MCP protocol error.\n') })
 }
 
 main().catch(error => {

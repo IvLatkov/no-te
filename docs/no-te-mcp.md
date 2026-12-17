@@ -1,5 +1,33 @@
 # Local No-Te MCP connector (review/setup required)
 
+## Account-wide connection
+
+Version 0.5.0 supports an account-wide connection across the signed-in user's
+projects. Run `node connector/cli.js serve --account` to enable it. Run
+`node connector/cli.js check --account` to verify authentication and discovery.
+`list_projects` accepts optional `query` and `offset` arguments and returns a
+page of owned projects, their documentation policies and `nextOffset`. Select
+an explicit stable `projectId` for subsequent task and documentation calls.
+
+Each operation verifies ownership through the existing authenticated service.
+Existing repository category policies also apply in account mode. When several
+mappings restrict the same project, account-wide writes use their intersecting
+document allowlists. This preserves project restrictions when project IDs use
+different casing. Task and document writes retain their existing revision and
+idempotency requirements.
+
+For fresh account-only setup, `node connector/cli.js configure --account` asks
+for the public Supabase configuration. Existing mappings and their policies are
+preserved. The existing OS-vault login supplies the normal user session.
+Repository-bound connections continue to use `serve --repo PATH` or `serve`
+from a mapped repository. Project-assigned tasks and documentation are supported
+by the existing nine tools.
+
+The saved Codex server entry can use the absolute path to `connector/cli.js`
+with arguments `serve`, `--account`. After changing that entry, a fresh MCP
+connection loads the new scope. Repository mappings and private configuration
+stay outside Git.
+
 ## Existing-document editing extension (17 November 2026)
 
 See [editing and category setup](no-te-documentation-editing.md) for the new

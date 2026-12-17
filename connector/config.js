@@ -12,7 +12,7 @@ const schema = z.object({
     repository: z.string().min(1), projectId: z.uuid(),
     documentationPolicy: z.object({ mode: z.literal('existing'), noteIds: z.array(z.uuid()).min(1).max(10)
       .refine(ids => new Set(ids).size === ids.length) }).strict().optional(),
-  }).strict()).min(1),
+  }).strict()).default([]),
 }).strict()
 
 export function validateConfig(value) {
