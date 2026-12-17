@@ -14,7 +14,7 @@ The current user is me. This repository demonstrates a working product and expla
 
 **[Live website](https://no-te.org/) · [Source](https://github.com/IvLatkov/no-te) · [Companion game project](https://github.com/IvLatkov/wh40k-survivors-prototype)**
 
-The deployed application requires sign-in. Public demo credentials are not provided; the source and screenshot below are available without an account.
+The public homepage offers Log in and Sign up. Your workspace requires sign-in. Public demo credentials are not provided; the source and screenshot below are available without an account.
 
 ![No-Te dashboard](docs/images/no-te_dashboard.png)
 
@@ -28,10 +28,12 @@ This is also a practical learning project: taking an idea through UI design, a w
 
 ## What it does
 
-- **Projects and tasks:** create projects, add tasks, edit details, and move work between To Do and Done.
+- **Projects and tasks:** create projects, add tasks, edit details, and move work between To Do and Done. Completed tasks can also be deleted with confirmation when they are no longer needed.
 - **Completion history:** completed tasks stay in Done for seven days, then appear in a searchable archive. Archiving preserves tasks, notes and relationships; tasks can be restored to To Do.
-- **Documentation:** a rich-text editor with autosave, folders, tags, search and task links. All / Task-linked / Independent filters keep reference material and implementation records in one list.
-- **Dashboard:** choose a project to see its tasks and notes. The selection persists in the same browser separately for each account.
+- **Documentation:** a rich-text editor with autosave, folders, tags, drag-and-drop organization and task links. A resizable reading area, table of contents and in-document search help navigate longer notes. All / Task-linked / Independent filters keep reference material and implementation records in one list.
+- **Dashboard:** choose a project to see To Do, Done and Documentation panels, add tasks directly, and open task or note details without leaving the dashboard. Compact app shortcuts expand from the Apps button. The project selection persists in the same browser separately for each account.
+- **Appearance and navigation:** cream, dusty-blue and cobalt styling, a dark-mode switch in Settings, a quieter sidebar with clear selected states and a responsive navigation drawer. Dashboard typography, surfaces, badges and empty states follow consistent visual roles. All modals support edge resizing.
+- **Typography:** self-hosted Gelasio and Arimo preserve the previous serif/sans appearance across computers, with normal/italic styles and Latin/Croatian coverage. See [font sources and licenses](public/fonts/SOURCES.md).
 - **External updates:** while the page is visible, background reads check for changes about every 15 seconds and when returning to the tab or reconnecting. They wait during open edit dialogs, saving and unsaved note changes.
 - **Authentication and account separation:** Supabase email/password sign-in, session handling and cloud-backed records scoped to the signed-in user.
 - **Backups:** export cloud content and inspect a backup without writing it back into the database.
@@ -120,7 +122,7 @@ The [GitHub Actions CI workflow](.github/workflows/ci.yml) runs on main pushes a
 
 The website is deployed and used as a personal workspace. Core task/documentation workflows and the local connector work; the project is a candidate for a personal-use v1.0 release. The public login page was checked on 8 December 2026, but the exact deployed Git commit and a final authenticated smoke test still need verification.
 
-- There is no public demo account or registration interface.
+- There is no public demo account. Registration is available from the public homepage; account creation follows the configured confirmation flow.
 - Cloud backup export and inspection are available. Copy-based restoration is implemented in a separate [draft PR](https://github.com/IvLatkov/no-te/pull/4), but is not merged or installed in production. Rollout requires a current database backup and verified isolated recovery first.
 - Automatic import of older browser-only data is not implemented. Legacy browser data remains separate from authenticated cloud records.
 - Task status is currently To Do or Done; a separate Doing stage is not implemented.

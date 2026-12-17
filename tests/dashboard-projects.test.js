@@ -323,3 +323,43 @@ test('project picker handles no projects, loading and errors without inventing d
     }
   }
 })
+
+test('project menu follows its trigger, stays inside narrow viewports and preserves selection and dismissal', async () => {
+  let selected = null
+  const ui = await uiHarness('dashboard-picker-position', {
+    module: '/src/components/dashboard/DashboardProjectPicker.jsx',
+    props: { projects: [{ id: 'release', name: 'Release' }], onSelect: id => { selected = id }, onOpenProjects() {} },
+  })
+  try {
+    await ui.mount()
+    const picker = document.querySelector('.dashboard-project-picker')
+    const toggle = picker.querySelector('button')
+    const menu = document.querySelector('#dashboard-project-options')
+    let left = 383
+    picker.getBoundingClientRect = () => ({ left })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1440 })
+    await ui.click(toggle)
+    assert.equal(menu.style.getPropertyValue('--project-menu-offset'), '0px')
+    assert.equal(menu.style.getPropertyValue('--project-menu-width'), '320px')
+    left = 116
+    window.innerWidth = 390
+    await ui.act(async () => window.dispatchEvent(new Event('resize')))
+    assert.equal(menu.style.getPropertyValue('--project-menu-offset'), '-62px')
+    assert.equal(left + parseFloat(menu.style.getPropertyValue('--project-menu-offset')) + 320, 374)
+    window.innerWidth = 320
+    await ui.act(async () => window.dispatchEvent(new Event('resize')))
+    assert.equal(menu.style.getPropertyValue('--project-menu-width'), '288px')
+    assert.equal(menu.style.getPropertyValue('--project-menu-offset'), '-100px')
+    await ui.click(ui.byText('Release', menu))
+    assert.equal(selected, 'release')
+    assert.equal(menu.hidden, true)
+    assert.equal(document.activeElement, toggle)
+    await ui.click(toggle)
+    await ui.act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    assert.equal(menu.hidden, true)
+    assert.equal(document.activeElement, toggle)
+    await ui.click(toggle)
+    await ui.click(document.body)
+    assert.equal(menu.hidden, true)
+  } finally { await ui.close() }
+})

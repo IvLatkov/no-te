@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Layers } from 'lucide-react'
 
 export default function DashboardProjectPicker({
@@ -12,6 +12,22 @@ export default function DashboardProjectPicker({
   const [open, setOpen] = useState(false)
   const picker = useRef(null)
   const toggle = useRef(null)
+  const menu = useRef(null)
+
+  useLayoutEffect(() => {
+    if (!open) return
+    function positionMenu() {
+      const { left } = picker.current.getBoundingClientRect()
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth
+      const width = Math.min(320, Math.max(0, viewportWidth - 32))
+      const menuLeft = Math.max(16, Math.min(left, viewportWidth - width - 16))
+      menu.current.style.setProperty('--project-menu-width', `${width}px`)
+      menu.current.style.setProperty('--project-menu-offset', `${menuLeft - left}px`)
+    }
+    positionMenu()
+    window.addEventListener('resize', positionMenu)
+    return () => window.removeEventListener('resize', positionMenu)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -52,7 +68,7 @@ export default function DashboardProjectPicker({
         Project
         <ChevronDown size={15} aria-hidden="true" />
       </button>
-      <div id="dashboard-project-options" className="dashboard-project-options" hidden={!open}>
+      <div id="dashboard-project-options" ref={menu} className="dashboard-project-options" hidden={!open}>
         <p className="dashboard-picker-caption">Show on dashboard</p>
         {loading ? (
           <p role="status">Loading projects…</p>
