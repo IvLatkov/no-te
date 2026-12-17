@@ -1,12 +1,12 @@
 # Public homepage and account entry
 
-Guests see a minimal responsive homepage using the existing cream/dusty-blue
-theme and shared SVG wordmark: a large centered “No-te” above “Keep your projects, notes
-and tasks together.” Account actions stay in the top-right navigation. The
-wordmark is the same component used elsewhere in the app, enlarged without
-changing its design. It arrives with a soft fade/rise, followed by a gentle floating
-motion. Reduced-motion preferences disable the animation. There are no feature
-sections, workspace illustrations, secondary calls to action or footer.
+Guests see a responsive navy homepage with a pale-blue shared SVG wordmark,
+“Your personal workspace” tagline and “Keep your projects, notes and tasks
+together.” introduction. The hero, Get started button and Projects / Notes / Tasks
+cards are centered together in the viewport. The cards stack on narrow screens.
+Account actions stay in the top-right navigation; Get started opens Sign up.
+The wordmark arrives with a soft fade/rise. Reduced-motion preferences disable
+the animation.
 Verified returning users continue directly to their existing workspace.
 Missing Auth configuration does not cover the public homepage with a dialog;
 account forms explain the configuration problem when opened and stay disabled.

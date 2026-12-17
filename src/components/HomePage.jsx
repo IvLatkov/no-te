@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ArrowRight, FileText, Folder, SquarePen } from 'lucide-react'
 import Modal from './Modal'
 import Wordmark from './Wordmark'
 import LoginPage from '../auth/LoginPage'
@@ -19,12 +20,30 @@ export default function HomePage() {
       {error && !authView && <p className="home-session-notice storage-error" role="alert">{error}</p>}
       <main className="home-main">
         <section className="home-hero" aria-labelledby="home-heading">
+          <p className="home-eyebrow">Your personal workspace</p>
           <h1 id="home-heading" aria-label="No-te">
             <span className="home-title-motion">
               <Wordmark className="home-wordmark" />
             </span>
           </h1>
           <p className="home-intro">Keep your projects, notes and tasks together.</p>
+          <button type="button" className="home-get-started" onClick={() => setAuthView('signup')}>
+            Get started <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        </section>
+        <section className="home-features" aria-label="Your workspace at a glance">
+          <article className="home-feature">
+            <span className="home-feature-icon"><Folder size={19} aria-hidden="true" /></span>
+            <div><h2>Projects</h2><p>Give each project a home for its notes and tasks.</p></div>
+          </article>
+          <article className="home-feature">
+            <span className="home-feature-icon"><FileText size={19} aria-hidden="true" /></span>
+            <div><h2>Notes</h2><p>Capture ideas and keep useful details close.</p></div>
+          </article>
+          <article className="home-feature">
+            <span className="home-feature-icon"><SquarePen size={19} aria-hidden="true" /></span>
+            <div><h2>Tasks</h2><p>Turn ideas into next steps you can check off.</p></div>
+          </article>
         </section>
       </main>
       {authView && (
