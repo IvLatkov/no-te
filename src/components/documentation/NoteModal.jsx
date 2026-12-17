@@ -19,6 +19,7 @@ export default function NoteModal({
   const [folderId, setFolderId] = useState(initialFolderId)
   return (
     <Modal
+      movable
       title="New note"
       onClose={() => {
         if (!busy) onClose()

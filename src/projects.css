@@ -358,7 +358,10 @@ button:disabled {
 }
 .modal[open] { display: flex; flex-direction: column; }
 .modal.is-resized { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
-.modal.is-resizing { user-select: none; }
+.modal.is-resizing,
+.modal.is-moving { user-select: none; }
+.modal-heading-movable { cursor: grab; touch-action: none; user-select: none; }
+.modal.is-moving .modal-heading-movable { cursor: grabbing; }
 .modal-resize-edge {
   position: absolute;
   z-index: 3;

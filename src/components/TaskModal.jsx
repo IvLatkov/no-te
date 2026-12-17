@@ -16,7 +16,7 @@ export default function TaskModal({
   const [status, setStatus] = useState(task?.status ?? 'todo')
   const [implementationNotes, setImplementationNotes] = useState(task?.implementationNotes ?? '')
   return (
-    <Modal title={task ? 'Edit task' : 'New task'} onClose={onClose} error={error}>
+    <Modal movable title={task ? 'Edit task' : 'New task'} onClose={onClose} error={error}>
       <form
         onSubmit={(event) => {
           event.preventDefault()

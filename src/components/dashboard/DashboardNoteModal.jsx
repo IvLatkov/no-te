@@ -10,7 +10,7 @@ export default function DashboardNoteModal({ noteId, notesState, projects, organ
   }
 
   return (
-    <Modal title="Documentation" className="dashboard-note-dialog" onClose={close}>
+    <Modal movable title="Documentation" className="dashboard-note-dialog" onClose={close}>
       <div ref={content}>
         <DocumentationWorkspace
           singleNote

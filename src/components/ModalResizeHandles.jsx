@@ -44,7 +44,7 @@ export default function ModalResizeHandles({ dialogRef }) {
       onPointerDown={event => {
         if (event.button !== 0 || drag.current) return
         const dialog = dialogRef.current
-        if (!dialog) return
+        if (!dialog || dialog.classList.contains('is-moving')) return
         event.preventDefault()
         event.currentTarget.focus({ preventScroll: true })
         drag.current = { dialog, edge, target: event.currentTarget, pointerId: event.pointerId, origin: dialog.getBoundingClientRect(), x: event.clientX, y: event.clientY, dx: 0, dy: 0 }
