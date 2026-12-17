@@ -2,6 +2,7 @@ import { ArrowUpRight, BookOpen, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { activeTasks, archiveLabel } from '../../data/taskWorkflow'
 import { filterDocumentation, tasksForNote } from '../../data/taskDocumentation'
+import { selectTasks } from '../../data/organization'
 import TaskArchiveModal from '../TaskArchiveModal'
 
 export default function DashboardProjectPanels({
@@ -45,7 +46,9 @@ export default function DashboardProjectPanels({
       </div>
       <div className="dashboard-project-panels">
         {[{ id: 'todo', title: 'To Do' }, { id: 'done', title: 'Done' }].map((column) => {
-          const tasks = activeTasks(project.tasks).filter((task) => task.status === column.id)
+          const tasks = selectTasks(activeTasks(project.tasks).filter((task) => task.status === column.id), {
+            sort: column.id === 'todo' ? 'title' : 'stored',
+          })
           return (
             <section
               className="dashboard-panel"

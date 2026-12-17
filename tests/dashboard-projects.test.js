@@ -26,6 +26,25 @@ function seed() {
   return { db, projects }
 }
 
+test('dashboard To Do uses numeric title order without writing or reordering Done', async () => {
+  const { db } = seed()
+  const template = db.tasks[0]
+  db.tasks = ['10. Release', '02. Build', '01. Plan', '3. Verify'].map((title, index) => ({ ...template, id: `ordered-${index}`, title }))
+  db.tasks.push(...['20. Shipped', '04. Earlier'].map((title, index) => ({ ...template, id: `done-${index}`, title, status: 'done' })))
+  const before = JSON.stringify(db.tasks)
+  const ui = await uiHarness('dashboard-numeric-task-order', { module: '/src/App.jsx', props: { client: db, configError: '' } })
+  try {
+    await ui.mount()
+    await ui.waitFor(() => document.querySelector('.dashboard-project-options li'))
+    await choose(ui, 'Release')
+    const titles = status => [...document.querySelectorAll(`[aria-labelledby="dashboard-${status}"] .dashboard-item > span`)].map(node => node.textContent)
+    assert.deepEqual(titles('todo'), ['01. Plan', '02. Build', '3. Verify', '10. Release'])
+    assert.deepEqual(titles('done'), ['20. Shipped', '04. Earlier'])
+    assert.equal(JSON.stringify(db.tasks), before)
+    assert.ok(db.calls.every(call => call.op === 'select'))
+  } finally { await ui.close() }
+})
+
 async function choose(ui, name) {
   await ui.click(document.querySelector('.dashboard-project-picker > button'))
   await ui.click(ui.byText(name, document.querySelector('#dashboard-project-options')))
