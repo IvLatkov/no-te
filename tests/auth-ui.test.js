@@ -10,6 +10,7 @@ function fakeSupabase() {
   let session = null
   const fake = {
     loginError: null,
+    loginCalls: [],
     queryError: null,
     logoutError: null,
     identityError: null,
@@ -57,7 +58,8 @@ function fakeSupabase() {
       async getUser() {
         return { data: { user: session?.user }, error: fake.identityError }
       },
-      async signInWithPassword({ email, password }) {
+      async signInWithPassword({ email, password, options }) {
+        fake.loginCalls.push(options)
         if (fake.loginError) return { error: fake.loginError }
         assert.equal(email, 'owner@example.com')
         assert.equal(password, 'test-password')
@@ -232,6 +234,77 @@ test('header sign out works from the dashboard, preserves the session on failure
   } finally {
     await ui.close()
   }
+})
+
+test('Turnstile gates login, signup and reset, retiring tokens on errors, expiration and navigation', async () => {
+  const client = fakeSupabase()
+  client.loginError = { code: 'captcha_failed', message: 'private error' }
+  const ui = await uiHarness('test-turnstile', {
+    module: '/src/App.jsx', props: { client, configError: '' }, turnstileKey: 'test-public-key', strictMode: true,
+  })
+  const widgets = []
+  const removed = []
+  const current = () => widgets.at(-1)
+  const button = () => document.querySelector('button[type="submit"]')
+  const submit = () => ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  const solve = token => ui.act(async () => current().callback(token))
+  try {
+    await ui.mount()
+    assert.equal(document.querySelector('script'), null)
+    await ui.click(document.querySelector('.home-login'))
+    assert.equal(button().disabled, true)
+    await submit()
+    assert.equal(client.loginCalls.length, 0)
+    const script = document.querySelector('script[src^="https://challenges.cloudflare.com/"]')
+    await ui.act(async () => script.dispatchEvent(new Event('error')))
+    window.turnstile = {
+      render(_host, options) { widgets.push(options); return widgets.length },
+      remove(id) { removed.push(id) },
+    }
+    await ui.click(ui.byText('Retry verification'))
+    assert.equal(current().sitekey, 'test-public-key')
+    assert.equal(current().action, 'login')
+    await solve('expired')
+    assert.equal(button().disabled, false)
+    await ui.act(async () => current()['expired-callback']())
+    await submit()
+    assert.equal(client.loginCalls.length, 0)
+    await solve('first')
+    await submit()
+    assert.equal(client.loginCalls[0].captchaToken, 'first')
+    assert.match(document.body.textContent, /Verification failed/)
+    assert.doesNotMatch(document.body.textContent, /private error/)
+    assert.equal(button().disabled, true)
+    assert.ok(removed.includes(1))
+    const previous = current()
+    await ui.click(document.querySelector('.auth-footnote:last-child button'))
+    assert.equal(current().action, 'signup')
+    await ui.act(async () => previous.callback('late'))
+    await submit()
+    assert.equal(client.signupCalls.length, 0)
+    await solve('second')
+    await submit()
+    assert.equal(client.signupCalls[0].options.captchaToken, 'second')
+    await ui.click(ui.byText('Back to log in'))
+    await ui.click(ui.byText('Forgot password?'))
+    assert.equal(current().action, 'recovery')
+    await ui.act(async () => current()['error-callback']())
+    await submit()
+    assert.equal(client.resetCalls.length, 0)
+    await ui.click(ui.byText('Retry verification'))
+    await solve('third')
+    await submit()
+    assert.equal(client.resetCalls[0].options.captchaToken, 'third')
+    await ui.click(ui.byText('Back to log in'))
+    client.loginError = null
+    await ui.input(document.querySelector('#login-email'), 'owner@example.com')
+    await ui.input(document.querySelector('#login-password'), 'test-password')
+    await solve('fourth')
+    await submit()
+    assert.equal(client.loginCalls[1].captchaToken, 'fourth')
+    assert.ok(document.querySelector('.sidebar'))
+    assert.equal(removed.length, widgets.length)
+  } finally { await ui.close() }
 })
 
 test('homepage exposes account actions, keeps private data gated, and restores focus after Escape', async () => {

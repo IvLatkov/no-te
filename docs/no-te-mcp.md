@@ -90,6 +90,12 @@ Thrown network failures, database failures and malformed confirmations never rep
 
 Run in your own PowerShell terminal. Never send a password/token through chat, MCP arguments, command-line arguments, source files, or VITE variables.
 
+For production login the CLI opens [No-Te connector verification](https://no-te.org/connector-login).
+Choose **Copy verification code** and paste into the hidden verification prompt in
+the terminal that started login. Press Enter. The code is single-use and expires
+within five minutes. If it expires, restart login and get a new code. The page
+does not ask for your password or transfer an existing browser session.
+
 ```powershell
 Set-Location 'C:\Users\Mario\VSCode Projects\No-Te'
 npm ci

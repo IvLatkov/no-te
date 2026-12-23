@@ -9,7 +9,10 @@ export default defineConfig(({ mode }) => ({
     apply: 'build',
     generateBundle() {
       const env = loadEnv(mode, process.cwd(), 'VITE_')
-      this.emitFile({ type: 'asset', fileName: '_headers', source: securityHeaders(env.VITE_SUPABASE_URL?.trim()) })
+      const siteKey = env.VITE_TURNSTILE_SITE_KEY?.trim()
+      if (siteKey && !/^0x[\w-]{10,30}$/.test(siteKey))
+        throw new Error('Use a live public Turnstile site key for builds, never a secret or test key.')
+      this.emitFile({ type: 'asset', fileName: '_headers', source: securityHeaders(env.VITE_SUPABASE_URL?.trim(), !!siteKey) })
     },
   }],
 }))

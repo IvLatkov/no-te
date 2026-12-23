@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 export async function uiHarness(
   cacheName = 'test-task-documentation-ui',
-  { module = '/src/LocalWorkspace.jsx', props = {}, onRender, strictMode = false } = {},
+  { module = '/src/LocalWorkspace.jsx', props = {}, onRender, strictMode = false, turnstileKey = '' } = {},
 ) {
   // Legacy regression suites deliberately exercise the preserved offline workspace.
   // Auth integration suites explicitly load the production /src/App.jsx entry.
@@ -64,6 +64,7 @@ export async function uiHarness(
   // Mocked UI tests must never initialize a real client from .env.local.
   const server = await createServer({
     envDir: false,
+    define: { 'import.meta.env.VITE_TURNSTILE_SITE_KEY': JSON.stringify(turnstileKey) },
     cacheDir: `node_modules/.vite/${cacheName}`,
     server: { middlewareMode: true, watch: null, hmr: false, ws: false },
     appType: 'custom',

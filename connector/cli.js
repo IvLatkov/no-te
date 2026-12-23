@@ -1,4 +1,5 @@
 import { createInterface, emitKeypressEvents } from 'node:readline'
+import { connectorLogin } from './browserLogin.js'
 import { realpath } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -70,12 +71,12 @@ async function main() {
   const client = supabaseClient(config)
   const auth = createAuth(client, store)
   if (command === 'login') {
-    const email = await prompt('Supabase account email: ')
-    const password = await prompt('Password (hidden): ', true)
-    const { data, error } = await client.auth.signInWithPassword({ email, password })
-    if (error || !data.session) fail('LOGIN_FAILED', 'Sign-in failed. Check credentials and connectivity. No session was saved.')
+    const session = await connectorLogin(client, config, prompt)
     try {
-      await store.write({ access_token: data.session.access_token, refresh_token: data.session.refresh_token })
+      const identity = await client.auth.getUser(session.access_token)
+      if (identity.error || !identity.data?.user?.email_confirmed_at || identity.data.user.id !== session.user?.id)
+        fail('IDENTITY_FAILED', 'Could not verify a confirmed account. No session was saved.')
+      await store.write({ access_token: session.access_token, refresh_token: session.refresh_token })
       await auth.ensure()
     } catch (error) {
       await client.auth.signOut({ scope: 'local' }).catch(() => {})

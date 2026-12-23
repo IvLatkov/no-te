@@ -10,6 +10,9 @@ export function describeSupabaseError(error, operation = 'request') {
         'Configuration error. Check the project URL, publishable key, and public.projects API availability.',
     }
   }
+  if (code === 'captcha_failed') {
+    return { kind: 'authentication', message: 'Verification failed. Complete the new check and try again.' }
+  }
   if (code === 'invalid_credentials') {
     return { kind: 'authentication', message: 'Email or password is incorrect.' }
   }

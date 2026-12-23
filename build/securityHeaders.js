@@ -1,4 +1,4 @@
-export function securityHeaders(supabaseUrl = '') {
+export function securityHeaders(supabaseUrl = '', turnstile = false) {
   let connection = ''
   let local = false
   if (supabaseUrl) {
@@ -9,7 +9,9 @@ export function securityHeaders(supabaseUrl = '') {
     connection = ` ${url.origin}`
   }
   const csp = [
-    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+    "default-src 'self'",
+    ...(turnstile ? ["script-src 'self' https://challenges.cloudflare.com", "frame-src https://challenges.cloudflare.com"] : ["script-src 'self'"]),
+    "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:", "font-src 'self'", `connect-src 'self'${connection}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
     ...(!local ? ['upgrade-insecure-requests'] : []),

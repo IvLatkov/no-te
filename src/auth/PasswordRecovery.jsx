@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { useTurnstile } from './useTurnstile'
 import Wordmark from '../components/Wordmark'
 import { useAuth } from './useAuth'
 
 export default function PasswordRecovery({ onBack }) {
   const { recovering, recoveryReady, loading, requestPasswordReset, updatePassword, signOut,
     configError, error: sessionError } = useAuth()
+  const captcha = useTurnstile(recovering ? null : 'recovery')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -14,14 +16,14 @@ export default function PasswordRecovery({ onBack }) {
 
   async function submit(event) {
     event.preventDefault()
-    if (busy || configError || (recovering && !recoveryReady)) return
+    if (busy || configError || captcha.blocked || (recovering && !recoveryReady)) return
     if (recovering && password !== confirmation) {
       setError('Your passwords do not match.')
       return
     }
     setBusy(true)
     setError('')
-    const failure = recovering ? await updatePassword(password) : await requestPasswordReset(email)
+    const failure = recovering ? await updatePassword(password) : await requestPasswordReset(email, captcha.consume())
     setPassword('')
     setConfirmation('')
     setError(failure)
@@ -66,7 +68,8 @@ export default function PasswordRecovery({ onBack }) {
               <input id="reset-email" type="email" autoComplete="email" required value={email}
                 onChange={event => setEmail(event.target.value)} disabled={busy || !!configError} />
             </>}
-            <button type="submit" className="button primary" disabled={busy || !!configError}>
+            {!busy && !configError && captcha.widget}
+            <button type="submit" className="button primary" disabled={busy || !!configError || captcha.blocked}>
               {busy ? 'Please wait…' : recovering ? 'Update password' : 'Send reset link'}
             </button>
           </form>}

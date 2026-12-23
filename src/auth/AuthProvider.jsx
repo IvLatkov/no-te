@@ -145,10 +145,10 @@ export function AuthProvider({ children, client = supabase, configError = config
     }
   }, [client, candidate])
 
-  async function signIn(email, password) {
+  async function signIn(email, password, captchaToken) {
     setError('')
     try {
-      const result = await client.auth.signInWithPassword({ email: email.trim(), password })
+      const result = await client.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } })
       if (result.error) return describeSupabaseError(result.error, 'login').message
       if (!result.data.session) return 'No session was returned. Try signing in again.'
       setCandidate(result.data.session)
@@ -174,12 +174,12 @@ export function AuthProvider({ children, client = supabase, configError = config
     }
   }
 
-  async function signUp(email, password) {
+  async function signUp(email, password, captchaToken) {
     setError('')
     try {
       const { data, error: failure } = await client.auth.signUp({
         email: email.trim(), password,
-        options: { emailRedirectTo: new URL(import.meta.env.BASE_URL || '/', window.location.origin).href },
+        options: { captchaToken, emailRedirectTo: new URL(import.meta.env.BASE_URL || '/', window.location.origin).href },
       })
       if (failure) return { error: describeSupabaseError(failure, 'signup').message }
       if (!data?.user && !data?.session) return { error: 'Could not create an account. Please try again.' }
@@ -190,9 +190,10 @@ export function AuthProvider({ children, client = supabase, configError = config
     }
   }
 
-  async function requestPasswordReset(email) {
+  async function requestPasswordReset(email, captchaToken) {
     try {
       const { error: failure } = await client.auth.resetPasswordForEmail(email.trim(), {
+        ...(captchaToken && { captchaToken }),
         redirectTo: new URL(import.meta.env.BASE_URL || '/', window.location.origin).href,
       })
       return failure ? describeSupabaseError(failure).message : ''

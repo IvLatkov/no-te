@@ -5,6 +5,9 @@ import { noteText } from '../src/data/notes.js'
 import { isSupportedDocument, safeLink } from '../src/components/documentation/editorExtensions.js'
 
 test('security policy blocks scripts/frames/objects and restricts backend connections to the configured origin', () => {
+  const protectedHeaders = securityHeaders('https://approved.example', true)
+  assert.ok(protectedHeaders.includes("script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com;"))
+  assert.ok(protectedHeaders.includes("connect-src 'self' https://approved.example;"))
   const headers = securityHeaders('https://approved.example')
   assert.match(headers, /script-src 'self';/)
   assert.doesNotMatch(headers, /script-src[^;\n]*unsafe|connect-src[^;\n]*\*/)

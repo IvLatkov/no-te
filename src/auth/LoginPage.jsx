@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { useTurnstile } from './useTurnstile'
 import Wordmark from '../components/Wordmark'
 import { useAuth } from './useAuth'
 
 export default function LoginPage({ mode = 'login', embedded = false, onSwitch }) {
   const { signIn, signUp, configError, error: sessionError, retry } = useAuth()
   const signup = mode === 'signup'
+  const captcha = useTurnstile(signup ? 'signup' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -14,11 +16,12 @@ export default function LoginPage({ mode = 'login', embedded = false, onSwitch }
 
   async function submit(event) {
     event.preventDefault()
-    if (busy || configError) return
+    if (busy || configError || captcha.blocked) return
     if (signup && password !== confirmation) { setError('Your passwords do not match.'); return }
     setBusy(true)
     setError('')
-    const result = signup ? await signUp(email, password) : { error: await signIn(email, password) }
+    const token = captcha.consume()
+    const result = signup ? await signUp(email, password, token) : { error: await signIn(email, password, token) }
     setPassword('')
     setConfirmation('')
     setError(result.error || '')
@@ -86,7 +89,8 @@ export default function LoginPage({ mode = 'login', embedded = false, onSwitch }
               {error}
             </p>
           )}
-          <button type="submit" className="button primary" disabled={busy || !!configError}>
+          {!busy && !configError && captcha.widget}
+          <button type="submit" className="button primary" disabled={busy || !!configError || captcha.blocked}>
             {busy ? (signup ? 'Creating account…' : 'Signing in…') : signup ? 'Create account' : 'Sign in'}
           </button>
         </form>}
