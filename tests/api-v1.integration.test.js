@@ -70,6 +70,28 @@ test('API v1 real gateway/Auth/PostgREST/RLS integration', { skip: !enabled && m
       }
     }
   })
+  await t.test('protected writes, safe no-op operations, query and payload limits', async () => {
+    const headers = { apikey: key, Authorization: `Bearer ${accounts[0].token}`, 'content-type': 'application/json', prefer: 'return=representation' }
+    const target = '/projects?id=eq.' + crypto.randomUUID()
+    const send = async (path, method, body, status) => {
+      const response = await fetch(new URL(path, supabaseUrl), {
+        method, headers, body, redirect: 'error', signal: AbortSignal.timeout(15000),
+      })
+      assert.equal(response.status, status, method + ' expected ' + status)
+      assert.equal(response.headers.has('x-note-gateway'), false)
+      if (status === 200) assert.deepEqual(await response.json(), [])
+      else await response.body?.cancel()
+    }
+    const gateway = '/functions/v1/data-read'
+    for (const method of ['PATCH', 'DELETE']) {
+      const body = method === 'PATCH' ? JSON.stringify({ name: 'No-op' }) : undefined
+      await send('/rest/v1' + target, method, body, 403)
+      await send(gateway + target, method, body, 200)
+    }
+    await send('/rest/v1/rpc/note_read_quota', 'POST', '{}', 403)
+    await send(gateway + '/projects?select=id&limit=501', 'GET', undefined, 400)
+    await send(gateway + target, 'PATCH', JSON.stringify({ name: 'a'.repeat(2 * 1024 * 1024) }), 413)
+  })
   const expiredParts = expired.split('.')
   assert.equal(expiredParts.length, 3, 'Supply a genuine expired test-project JWT.')
   let expiredClaims

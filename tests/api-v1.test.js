@@ -83,7 +83,7 @@ test('API v1: authenticated lists use explicit columns, JWT, ownership filters a
   for (const call of calls) {
     assert.equal(call.token, tokens.alice)
     assert.equal(call.headers.get('apikey'), config.publishableKey)
-    assert.equal(call.headers.get('x-note-gateway'), call.url.pathname.startsWith('/rest/') && call.method === 'GET' ? config.gatewayKey : null)
+    assert.equal(call.headers.get('x-note-gateway'), call.url.pathname.startsWith('/rest/') ? config.gatewayKey : null)
     assert.equal(call.method, call.url.pathname === '/rest/v1/rpc/note_v1_quota' ? 'POST' : 'GET')
     assert.ok(call.signal)
   }

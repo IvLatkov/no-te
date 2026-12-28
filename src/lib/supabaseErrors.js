@@ -3,6 +3,15 @@ export function describeSupabaseError(error, operation = 'request') {
   const code = error?.code
   const status = Number(error?.status)
   const message = String(error?.message ?? '').toLowerCase()
+  if (code === 'PAYLOAD_TOO_LARGE' || status === 413) {
+    return { kind: 'request', message: 'This change exceeds the size or nesting limit. Split it into smaller changes and try again.' }
+  }
+  if (code === 'INVALID_QUERY' || code === 'URI_TOO_LONG') {
+    return { kind: 'request', message: 'This request exceeds the supported query limits. Narrow the selection and try again.' }
+  }
+  if (code === 'PT403') {
+    return { kind: 'configuration', message: 'Reload No-Te to use the current data gateway.' }
+  }
   if (code === 'RATE_LIMITED' || code === 'PT429') {
     return { kind: 'request', message: 'Too many requests. Wait a few seconds before trying again.' }
   }

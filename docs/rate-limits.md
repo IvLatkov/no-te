@@ -8,29 +8,49 @@ are possible. A shared IP can serve multiple users.
 
 ## Data API
 
-Each account has independent budgets shared across sessions. A full bucket
-starts with the specified burst allowance and refills continuously.
+Each accepted reservation spends one unit from an account bucket, a network
+bucket and a project-wide bucket. Buckets start full and refill continuously.
+The shared limits are initial operating choices. Review latency, 429 rates
+and database utilization before changing them.
 
 | Scope | Burst | Sustained rate |
 | --- | ---: | ---: |
-| Dashboard and updated MCP reads combined | 90 | 5 per second |
-| Committed Data API writes and write-capable RPCs | 60 | 2 per second |
-| API v1 in staging | 30 | 1 per second |
+| Account reads across dashboard and MCP | 90 | 5 per second |
+| Account write attempts including MCP operations | 60 | 2 per second |
+| Account API v1 requests in staging only | 30 | 1 per second |
+| IPv4 address or IPv6 /64 across all accounts and lanes | 240 | 20 per second |
+| Entire Supabase project across all accounts and lanes | 600 | 100 per second |
 
-The database pre-request hook caps concurrent GET and HEAD transactions at
-16 per authenticated account. Its write counters roll back with failed
-transactions. The dashboard and MCP connector send GET and HEAD requests to
-`/functions/v1/data-read/<resource>`. This Edge Function accepts only the nine
-application tables and views, reserves quota with the caller's JWT, then passes
-the same JWT and a server-only credential to PostgREST. The database guard
-rejects direct anonymous and authenticated REST reads with HTTP 403.
-Row-level security continues to apply. Auth and write routes are unchanged.
-This controls application REST traffic, not administrative access or other
-Supabase products such as Realtime.
+The dashboard and connector send reads and writes to the existing
+`/functions/v1/data-read/<resource>` route. The historical name keeps older
+read clients compatible. Only the nine application resources and five named
+connector operations are accepted. The task workflow view is read-only.
+Supabase verifies the JWT. A private database hook requires the server
+credential on user REST requests including quota RPCs. The quota reservation
+commits separately before the application request, so even a failed database
+write consumes quota. Reads retain the 16 concurrent transaction cap per
+account. Row-level security uses the same user JWT throughout.
 
-API v1 verifies the caller before reserving one unit, including for a search
-over three resources. No service key is used. Rejected calls receive HTTP 429.
-Respect Retry-After and avoid automatic retries of non-idempotent operations.
+The source address comes from hosted ingress CF-Connecting-IP. Never trust a
+caller-provided forwarding chain. Recheck source handling before changing
+ingress providers. The limiter stores keyed digests, with opportunistic
+cleanup after 24 hours of inactivity. Users sharing a network share its
+allowance. API v1 charges one unit per validated request, including search.
+Respect HTTP 429 Retry-After and avoid automatic retries of non-idempotent
+writes.
+
+The gateway accepts single JSON objects up to 2 MiB, 32 root keys, depth 48
+and 100,000 nodes. It checks bytes while streaming. URLs are capped at 8,192
+characters and 12 distinct query parameters. The allowlist supports pages of
+up to 500 rows, offsets through 100,000, 100 project IDs, 24 selected fields,
+two sort keys and one fixed task-to-note projection. The v1 endpoint keeps
+its own stricter validation. Auth limits are separate.
+
+These budgets govern authenticated application data work. Invalid requests
+rejected before reservation, preflight, platform traffic and direct denials
+can still consume ingress resources. The quotas themselves require a database
+call. Realtime, administrative access and volumetric DDoS mitigation are
+outside these limits.
 
 ## Deployment and verification
 
