@@ -1,6 +1,6 @@
 import { authenticate } from './auth.ts'
 import { readPage } from './queries.ts'
-import { ApiError, json } from './responses.ts'
+import { ApiError, backendError, json } from './responses.ts'
 import { validate } from './validation.ts'
 import type { Configuration, Resource } from './types.ts'
 
@@ -39,7 +39,7 @@ export function createHandler(config: Configuration, fetcher: typeof fetch = fet
       if (origin && !origins.has(origin)) throw new ApiError(403, 'FORBIDDEN', 'Origin is not allowed.')
       if (origin) {
         headers.set('Access-Control-Allow-Origin', origin)
-        headers.set('Access-Control-Expose-Headers', 'X-Request-Id')
+        headers.set('Access-Control-Expose-Headers', 'X-Request-Id, Retry-After')
       }
       headers.set('Allow', 'GET, OPTIONS')
       if (req.method === 'OPTIONS') {
@@ -55,6 +55,9 @@ export function createHandler(config: Configuration, fetcher: typeof fetch = fet
       const route = match[1] as Resource | 'search'
       const params = validate(requestUrl.searchParams, route)
       const { client, userId, token } = await authenticate(req, config, controller.signal, fetcher)
+      // One shared database reservation before any reads, including search fan-out.
+      const quota = await client.rpc('note_v1_quota').setHeader('Authorization', `Bearer ${token}`).abortSignal(controller.signal)
+      if (quota.error) throw backendError(quota.status, quota.error.code)
       if (route === 'search') {
         const resources: Resource[] = ['projects', 'tasks', 'notes']
         const pages = await Promise.all(resources.map(resource => readPage(client, userId, token, resource, params, controller.signal)))
@@ -68,6 +71,7 @@ export function createHandler(config: Configuration, fetcher: typeof fetch = fet
       const error = controller.signal.aborted ? new ApiError(504, 'TIMEOUT', 'The request timed out.')
         : failure instanceof ApiError ? failure : new ApiError(503, 'SERVICE_UNAVAILABLE', 'The service is unavailable.')
       if (error.status === 401) headers.set('WWW-Authenticate', 'Bearer')
+      if (error.status === 429) headers.set('Retry-After', '5')
       // Deliberately do not log requests, tokens, query strings or backend errors.
       return json({ error: { code: error.code, message: error.message } }, error.status, headers)
     } finally {

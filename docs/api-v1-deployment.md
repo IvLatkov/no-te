@@ -1,10 +1,14 @@
 # API v1 deployment preparation
 
-Status: prepared for review, **not deployed**. This branch includes the read-only
+Status: deployed to isolated staging only. This branch includes the read-only
 Edge Function, strict contract, generated Deno dependency lock and tests. It does
 not configure hosted environment variables or deploy automatically.
 
 ## Release checks
+
+Install the private [rate-limit prerequisites](rate-limits.md) before deploying.
+API v1 uses a caller-scoped quota reservation before reads. If the reservation
+fails, no application data is queried.
 
 With Node 24, Deno 2.9.6 and the committed dependency locks:
 

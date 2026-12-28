@@ -3,6 +3,12 @@ export function describeSupabaseError(error, operation = 'request') {
   const code = error?.code
   const status = Number(error?.status)
   const message = String(error?.message ?? '').toLowerCase()
+  if (code === 'RATE_LIMITED' || code === 'PT429') {
+    return { kind: 'request', message: 'Too many requests. Wait a few seconds before trying again.' }
+  }
+  if (status === 429 || ['over_request_rate_limit', 'over_email_send_rate_limit'].includes(code)) {
+    return { kind: 'request', message: 'Too many attempts. Wait a few minutes before trying again.' }
+  }
   if (message.includes('invalid api key') || ['PGRST202', 'PGRST204', 'PGRST205', '42P01'].includes(code)) {
     return {
       kind: 'configuration',
@@ -60,9 +66,6 @@ export function describeSupabaseError(error, operation = 'request') {
       kind: 'network',
       message: 'Could not reach Supabase. Check your connection and try again.',
     }
-  }
-  if (status === 429) {
-    return { kind: 'request', message: 'Too many attempts. Wait a moment before trying again.' }
   }
   return {
     kind: 'request',

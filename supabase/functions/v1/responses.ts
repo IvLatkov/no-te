@@ -14,7 +14,9 @@ export function backendError(status?: number, code?: string): ApiError {
   if (status === 403 || code === '42501')
     return new ApiError(403, 'FORBIDDEN', 'Access denied.')
   if (code === '57014') return new ApiError(504, 'TIMEOUT', 'The request timed out.')
-  if (!status || status === 429 || status >= 500)
+  if (status === 429 || code === 'RATE_LIMITED')
+    return new ApiError(429, 'RATE_LIMITED', 'Too many requests. Please retry later.')
+  if (!status || status >= 500)
     return new ApiError(503, 'SERVICE_UNAVAILABLE', 'The data service is unavailable.')
   return new ApiError(500, 'INTERNAL_ERROR', 'The request could not be completed.')
 }

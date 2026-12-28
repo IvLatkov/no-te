@@ -17,7 +17,8 @@ export async function authenticate(req: Request, config: Configuration, signal: 
   })
   const { data, error } = await client.auth.getUser(token)
   if (error) {
-    if (!error.status || error.status === 429 || error.status >= 500)
+    if (error.status === 429) throw new ApiError(429, 'RATE_LIMITED', 'Too many requests. Please retry later.')
+    if (!error.status || error.status >= 500)
       throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'The authentication service is unavailable.')
     throw new ApiError(401, 'UNAUTHENTICATED', 'A valid user access token is required.')
   }

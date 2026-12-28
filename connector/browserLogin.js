@@ -27,6 +27,8 @@ export async function connectorLogin(client, config, prompt, open = openVerifica
     credentials.options = { captchaToken: proof.slice('note-verify:'.length) }
   }
   const { data, error } = await client.auth.signInWithPassword(credentials)
+  if (error?.status === 429 || error?.code === 'over_request_rate_limit')
+    fail('RATE_LIMITED', 'Too many login attempts. Wait a few minutes before signing in again.')
   if (error?.code === 'captcha_failed')
     fail('VERIFICATION_REQUIRED', 'Verification failed or expired. Run login again with a fresh code.')
   if (error || !data?.session) fail('LOGIN_FAILED', 'Sign-in failed. Check credentials and connectivity. No session was saved.')

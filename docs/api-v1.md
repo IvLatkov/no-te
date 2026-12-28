@@ -140,7 +140,8 @@ Handler errors use:
 | `404` | Unknown endpoint |
 | `405` | Unsupported method; handler adds `Allow: GET, OPTIONS` |
 | `500` | Unexpected database contract failure |
-| `503` | Auth/data service unavailable or upstream throttling |
+| `429` | Rate limit reached. Wait at least the number of seconds in `Retry-After` before retrying. |
+| `503` | Auth or data service unavailable |
 | `504` | Request timeout or database statement timeout |
 
 All handler responses have `Cache-Control: no-store`, `Vary: Origin`,
@@ -302,14 +303,12 @@ apikey: {{publishable_key}}
 
 ## Release limits
 
-No production deployment, commit, push, schema change, policy change, grants,
-API-key lifecycle or MCP implementation is included. The API is read-only at its
-handler; the same user JWT still retains the user's existing permissions through
-other Supabase interfaces. This milestone does not turn user tokens into globally
-read-only credentials. Row limits do not bound database scan cost or individual
-note size. There are no text-search indexes or per-user rate limits added here;
-the 10-second fetch deadline cancels upstream requests, but is not a new database
-statement-timeout setting. Reassess resource limits before broad public exposure.
+API v1 is deployed only in staging. It reads application data and updates
+private quota counters. The same JWT retains its existing permissions through
+other Supabase interfaces. Row limits do not bound database scan cost or
+individual note size. See [rate limits](rate-limits.md) for per-account budgets.
+The 10-second fetch deadline cancels upstream requests. Database statement
+timeouts remain unchanged.
 
 References: [Supabase authorization headers](https://supabase.com/docs/guides/functions/auth-headers),
 [Supabase user context and RLS](https://supabase.com/docs/guides/functions/auth-legacy-jwt),

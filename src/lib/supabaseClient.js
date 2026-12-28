@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { meteredFetch } from './meteredFetch.js'
 
 export function validateSupabaseConfig(url, key) {
   if (!url || !key) {
@@ -31,6 +32,7 @@ let supabase = null
 if (!configurationError) {
   try {
     supabase = createClient(url, key, {
+      global: { fetch: meteredFetch(url) },
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
     })
   } catch {

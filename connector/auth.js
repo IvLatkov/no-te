@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { fail } from './errors.js'
+import { meteredFetch } from '../src/lib/meteredFetch.js'
 
 export function supabaseClient(config) {
   return createClient(config.url, config.publishableKey, {
+    global: { fetch: meteredFetch(config.url) },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
 }

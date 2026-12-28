@@ -15,7 +15,7 @@ const row = (owner, suffix = '1') => ({ id: `${owner}-${suffix}`, user_id: owner
 
 // Transport simulation uses the real supabase-js client. It is not a real
 // Supabase Auth/PostgREST/RLS integration test; that has a separate opt-in suite.
-function fixture({ authStatus = 200, dbStatus = 200, dbCode = '', delay = 0, rows = 2, dbData } = {}) {
+function fixture({ authStatus = 200, quotaStatus = 204, dbStatus = 200, dbCode = '', delay = 0, rows = 2, dbData } = {}) {
   const calls = []
   const fetcher = async (input, init = {}) => {
     const url = new URL(String(input))
@@ -31,6 +31,8 @@ function fixture({ authStatus = 200, dbStatus = 200, dbCode = '', delay = 0, row
         : { message: 'PRIVATE token failure', code: 'bad_jwt' }, { status })
     }
     assert.ok(url.pathname.startsWith('/rest/v1/'))
+    if (url.pathname === '/rest/v1/rpc/note_v1_quota')
+      return new Response(quotaStatus === 204 ? null : '{"message":"PRIVATE quota"}', { status: quotaStatus })
     if (dbStatus !== 200) return Response.json({ code: dbCode, message: 'PRIVATE note and token details' }, { status: dbStatus })
     return Response.json(dbData === undefined ? Array.from({ length: rows }, (_, i) => row(owner, String(i))) : dbData, { headers: { 'content-range': `0-${rows - 1}/*` } })
   }
@@ -42,6 +44,19 @@ function request(path, token = tokens.alice, options = {}) {
     ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
   })
 }
+
+test('API v1: throttling and quota outages stop the search before any data access', async () => {
+  for (const quotaStatus of [429, 503]) {
+    const { handler, calls } = fixture({ quotaStatus })
+    const response = await handler(request('search?q=letters'))
+    assert.equal(response.status, quotaStatus)
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1].url.pathname, '/rest/v1/rpc/note_v1_quota')
+    assert.equal(calls[1].token, tokens.alice)
+    if (quotaStatus === 429) assert.equal(response.headers.get('retry-after'), '5')
+    assert.doesNotMatch(await response.text(), /PRIVATE/)
+  }
+})
 
 test('API v1: authenticated lists use explicit columns, JWT, ownership filters and bounded stable pages', async () => {
   const { handler, calls } = fixture()
@@ -64,11 +79,11 @@ test('API v1: authenticated lists use explicit columns, JWT, ownership filters a
     assert.ok(!call.url.searchParams.get('select').includes('*'))
     assert.equal(call.url.searchParams.get('user_id'), resource === 'tasks' ? null : 'eq.alice')
   }
-  assert.equal(calls.length, 6)
+  assert.equal(calls.length, 9)
   for (const call of calls) {
     assert.equal(call.token, tokens.alice)
     assert.equal(call.headers.get('apikey'), config.publishableKey)
-    assert.equal(call.method, 'GET')
+    assert.equal(call.method, call.url.pathname === '/rest/v1/rpc/note_v1_quota' ? 'POST' : 'GET')
     assert.ok(call.signal)
   }
 })
@@ -108,7 +123,7 @@ test('API v1: missing, malformed, invalid and expired tokens never query the dat
   }
   for (const authStatus of [401, 403, 429, 500]) {
     const { handler, calls } = fixture({ authStatus })
-    assert.equal((await handler(request('notes'))).status, authStatus < 429 ? 401 : 503)
+    assert.equal((await handler(request('notes'))).status, authStatus < 429 ? 401 : authStatus === 429 ? 429 : 503)
     assert.equal(calls.length, 1)
   }
 })
@@ -154,7 +169,8 @@ test('API v1: search groups bounded pages, omits note bodies and safely quotes f
     assert.deepEqual(result.meta[resource], { limit: 1, offset: 4, has_more: true })
   }
   assert.equal(result.data.notes[0].content, undefined)
-  const dbCalls = calls.filter(call => call.url.pathname.startsWith('/rest/'))
+  assert.equal(calls.filter(call => call.url.pathname.endsWith('/note_v1_quota')).length, 1)
+  const dbCalls = calls.filter(call => call.url.pathname.startsWith('/rest/') && call.method === 'GET')
   assert.equal(dbCalls.length, 3)
   const notes = dbCalls.find(call => call.url.pathname.endsWith('/notes'))
   assert.equal(notes.url.searchParams.get('title'), 'imatch.a%_\\*\\(\\),\\."\\\\\\[x\\]\\+\\?\\^\\$\\|\\{2\\}')
@@ -233,7 +249,7 @@ test('API v1: read-only routes, CORS allowlist and preflight do not issue databa
 
 test('API v1: errors are sanitized and timeout cancels auth/data fetches', async () => {
   for (const [dbStatus, dbCode, expected] of [[401, '', 401], [403, '42501', 403], [400, '57014', 504],
-    [400, '42703', 500], [429, '', 503], [500, '', 503]]) {
+    [400, '42703', 500], [429, '', 429], [500, '', 503]]) {
     const { handler } = fixture({ dbStatus, dbCode })
     const response = await handler(request('projects'))
     assert.equal(response.status, expected)
@@ -258,6 +274,6 @@ test('API v1: reject privileged configuration and retain gateway verification', 
   assert.match(toml, /\[functions\.v1\][\s\S]*verify_jwt\s*=\s*true/)
   for (const file of ['auth.ts', 'queries.ts', 'handler.ts', 'index.ts']) {
     const source = await readFile(new URL(`../supabase/functions/v1/${file}`, import.meta.url), 'utf8')
-    assert.doesNotMatch(source, /console\.(?:log|error|warn)|SUPABASE_SERVICE_ROLE_KEY|\.rpc\(|\.insert\(|\.update\(|\.delete\(/)
+    assert.doesNotMatch(source, /console\.(?:log|error|warn)|SUPABASE_SERVICE_ROLE_KEY|\.rpc\((?!'note_v1_quota'\))|\.insert\(|\.update\(|\.delete\(/)
   }
 })
