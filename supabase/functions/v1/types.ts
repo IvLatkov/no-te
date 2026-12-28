@@ -11,6 +11,7 @@ export interface Parameters {
 export interface Configuration {
   url: string
   publishableKey: string
+  gatewayKey: string
   allowedOrigins?: string[]
   timeoutMs?: number
 }

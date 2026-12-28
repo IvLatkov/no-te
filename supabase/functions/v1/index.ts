@@ -5,6 +5,7 @@ import { createHandler } from './handler.ts'
 const handler = createHandler({
   url: Deno.env.get('SUPABASE_URL') ?? '',
   publishableKey: Deno.env.get('API_V1_PUBLISHABLE_KEY') ?? '',
+  gatewayKey: Deno.env.get('NO_TE_GATEWAY_KEY') ?? '',
   allowedOrigins: (Deno.env.get('API_V1_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean),
 })
 

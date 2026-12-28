@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { createHandler } from '../supabase/functions/v1/handler.ts'
 import { literalPattern } from '../supabase/functions/v1/validation.ts'
 
-const config = { url: 'https://api-v1-test.supabase.co', publishableKey: 'sb_publishable_test' }
+const config = { url: 'https://api-v1-test.supabase.co', publishableKey: 'sb_publishable_test', gatewayKey: 'fixture'.repeat(8) }
 const tokens = { alice: 'alice.payload.signature', bob: 'bob.payload.signature' }
 const project = '10000000-0000-4000-8000-000000000001'
 const row = (owner, suffix = '1') => ({ id: `${owner}-${suffix}`, user_id: owner, name: owner,
@@ -83,6 +83,7 @@ test('API v1: authenticated lists use explicit columns, JWT, ownership filters a
   for (const call of calls) {
     assert.equal(call.token, tokens.alice)
     assert.equal(call.headers.get('apikey'), config.publishableKey)
+    assert.equal(call.headers.get('x-note-gateway'), call.url.pathname.startsWith('/rest/') && call.method === 'GET' ? config.gatewayKey : null)
     assert.equal(call.method, call.url.pathname === '/rest/v1/rpc/note_v1_quota' ? 'POST' : 'GET')
     assert.ok(call.signal)
   }

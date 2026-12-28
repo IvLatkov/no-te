@@ -1,5 +1,5 @@
-// PostgREST runs GET and HEAD in read-only transactions. Reserve one read
-// using the same caller JWT first. Mutations are charged inside PostgREST.
+// Only the hosted read gateway can spend quota and forward a read.
+// Auth and write transactions keep their existing Supabase paths.
 export function meteredFetch(url, transport = fetch) {
   const origin = new URL(url).origin
   if (!['https://eevvvhusgpkeynnduzlp.supabase.co', 'https://dmwgnjxdppkgusxefxov.supabase.co'].includes(origin))
@@ -8,18 +8,13 @@ export function meteredFetch(url, transport = fetch) {
     const target = new URL(input instanceof Request ? input.url : input)
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
     if (target.origin === origin && target.pathname.startsWith('/rest/v1/') && ['GET', 'HEAD'].includes(method)) {
-      const source = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
-      const headers = new Headers({ 'Content-Type': 'application/json' })
-      for (const key of ['authorization', 'apikey']) {
-        const value = source.get(key)
-        if (value) headers.set(key, value)
-      }
-      const quota = await transport(origin + '/rest/v1/rpc/note_read_quota', {
-        method: 'POST', headers, body: '{}', redirect: 'error',
-        signal: init?.signal ?? (input instanceof Request ? input.signal : undefined),
+      const request = input instanceof Request ? input : undefined
+      target.pathname = target.pathname.replace('/rest/v1/', '/functions/v1/data-read/')
+      return transport(target.href, {
+        ...init, method, redirect: 'error', cache: 'no-store',
+        headers: init?.headers ?? request?.headers,
+        signal: init?.signal ?? request?.signal,
       })
-      if (!quota.ok) return quota
-      await quota.body?.cancel()
     }
     return transport(input, init)
   }

@@ -9,7 +9,7 @@ export function createHandler(config: Configuration, fetcher: typeof fetch = fet
   const url = new URL(config.url)
   if (url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
     (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) ||
-    !config.publishableKey.startsWith('sb_publishable_'))
+    !config.publishableKey.startsWith('sb_publishable_') || !config.gatewayKey || config.gatewayKey.length < 48)
     throw new Error('Invalid public Supabase configuration.')
   const timeoutMs = config.timeoutMs ?? 10000
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000)

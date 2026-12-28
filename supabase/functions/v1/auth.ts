@@ -12,7 +12,13 @@ export async function authenticate(req: Request, config: Configuration, signal: 
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: {
       headers: { Authorization: `Bearer ${token}` },
-      fetch: (input, init) => fetcher(input, { ...init, signal }),
+      fetch: (input, init) => {
+        const target = new URL(input instanceof Request ? input.url : input)
+        const headers = new Headers(init?.headers)
+        if (target.origin === new URL(config.url).origin && target.pathname.startsWith('/rest/v1/') &&
+          init?.method === 'GET') headers.set('x-note-gateway', config.gatewayKey)
+        return fetcher(input, { ...init, headers, signal, redirect: 'error' })
+      },
     },
   })
   const { data, error } = await client.auth.getUser(token)

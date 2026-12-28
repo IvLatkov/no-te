@@ -58,3 +58,8 @@ jobs:
         run: deno task --config supabase/functions/v1/deno.json lint
       - name: Verify read-only API contract
         run: npm run test:api
+      - name: Verify protected read gateway
+        run: |
+          deno check supabase/functions/data-read/index.ts
+          deno lint supabase/functions/data-read
+          node --test tests/rate-limits.test.js

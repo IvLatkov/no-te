@@ -19,11 +19,14 @@ starts with the specified burst allowance and refills continuously.
 
 The database pre-request hook caps concurrent GET and HEAD transactions at
 16 per authenticated account. Its write counters roll back with failed
-transactions. GET and HEAD are read-only, so No-Te and MCP make one additional
-authenticated quota request before each read. A direct REST client can omit
-that reservation. The concurrency cap still applies, but this design does
-not enforce a timed read quota on arbitrary direct clients. A trusted gateway
-with restricted origin access would be needed for that guarantee.
+transactions. The dashboard and MCP connector send GET and HEAD requests to
+`/functions/v1/data-read/<resource>`. This Edge Function accepts only the nine
+application tables and views, reserves quota with the caller's JWT, then passes
+the same JWT and a server-only credential to PostgREST. The database guard
+rejects direct anonymous and authenticated REST reads with HTTP 403.
+Row-level security continues to apply. Auth and write routes are unchanged.
+This controls application REST traffic, not administrative access or other
+Supabase products such as Realtime.
 
 API v1 verifies the caller before reserving one unit, including for a search
 over three resources. No service key is used. Rejected calls receive HTTP 429.
@@ -33,10 +36,15 @@ Respect Retry-After and avoid automatic retries of non-idempotent operations.
 
 Private SQL remains outside Git. Apply the reviewed base limiter and permission
 hardening before enabling the PostgREST hook. Check for an existing hook first.
-Only staging requires the v1 quota and its hardening. Deploy clients after the
-quota functions are available. Restart existing MCP processes to load changes.
-Keep the quota functions available during client rollback. The hook can be
-removed independently using the private rollback script.
+Only staging requires the v1 quota and its hardening. Store a separate random
+`NO_TE_GATEWAY_KEY` in each project's Edge secrets. Keep its SHA-256 verifier
+in the private database guard. Never set a client-side variable for this key.
+Deploy the gateway and update staging v1 before releasing the clients. Confirm
+gateway reads work, reload web clients and restart existing MCP processes.
+Enable the guard last. For key rotation, install the new verifier before
+switching the Edge secret and retiring the old verifier. For rollback, restore
+the prior request hook with the private gateway rollback script before reverting
+clients. Keep the existing quotas active.
 
 Use synthetic accounts to check exhaustion, refill, independent access and
 concurrency. Restore the test counters and rerun the integration suite.

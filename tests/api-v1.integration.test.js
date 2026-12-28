@@ -50,6 +50,26 @@ test('API v1 real gateway/Auth/PostgREST/RLS integration', { skip: !enabled && m
     account.userId = (await response.json()).id
   }
   assert.notEqual(accounts[0].userId, accounts[1].userId, 'Two distinct real Auth accounts are required.')
+  await t.test('protected reads require the gateway and retain account isolation', async () => {
+    for (const account of accounts) {
+      const headers = { apikey: key, Authorization: `Bearer ${account.token}` }
+      const query = '/projects?select=id&limit=100'
+      for (const method of ['GET', 'HEAD']) {
+        const request = { method, headers, redirect: 'error', signal: AbortSignal.timeout(15000) }
+        const direct = await fetch(new URL('/rest/v1' + query, supabaseUrl), request)
+        assert.equal(direct.status, 403)
+        await direct.body?.cancel()
+        const allowed = await fetch(new URL('/functions/v1/data-read' + query, supabaseUrl), request)
+        assert.equal(allowed.status, 200)
+        assert.equal(allowed.headers.has('x-note-gateway'), false)
+        if (method === 'GET') {
+          const projects = await allowed.json()
+          assert.ok(projects.some(row => row.id === account.project))
+          assert.ok(!projects.some(row => row.id === accounts.find(other => other !== account).project))
+        }
+      }
+    }
+  })
   const expiredParts = expired.split('.')
   assert.equal(expiredParts.length, 3, 'Supply a genuine expired test-project JWT.')
   let expiredClaims
