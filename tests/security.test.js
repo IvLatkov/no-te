@@ -7,11 +7,11 @@ import { isSupportedDocument, safeLink } from '../src/components/documentation/e
 test('security policy blocks scripts/frames/objects and restricts backend connections to the configured origin', () => {
   const protectedHeaders = securityHeaders('https://approved.example', true)
   assert.ok(protectedHeaders.includes("script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com;"))
-  assert.ok(protectedHeaders.includes("connect-src 'self' https://approved.example;"))
+  assert.ok(protectedHeaders.includes("connect-src 'self' https://approved.example https://api.pwnedpasswords.com/range/;"))
   const headers = securityHeaders('https://approved.example')
   assert.match(headers, /script-src 'self';/)
   assert.doesNotMatch(headers, /script-src[^;\n]*unsafe|connect-src[^;\n]*\*/)
-  assert.match(headers, /connect-src 'self' https:\/\/approved\.example;/)
+  assert.match(headers, /connect-src 'self' https:\/\/approved\.example https:\/\/api\.pwnedpasswords\.com\/range\/;/)
   assert.match(headers, /frame-ancestors 'none'/)
   assert.match(headers, /X-Frame-Options: DENY/)
   assert.match(headers, /object-src 'none'/)
@@ -19,7 +19,7 @@ test('security policy blocks scripts/frames/objects and restricts backend connec
     assert.throws(() => securityHeaders(url))
   assert.match(securityHeaders(), /connect-src 'self';/)
   const local = securityHeaders('http://127.0.0.1:54321')
-  assert.match(local, /connect-src 'self' http:\/\/127\.0\.0\.1:54321;/)
+  assert.match(local, /connect-src 'self' http:\/\/127\.0\.0\.1:54321 https:\/\/api\.pwnedpasswords\.com\/range\/;/)
   assert.doesNotMatch(local, /upgrade-insecure-requests/)
 })
 

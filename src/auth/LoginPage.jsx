@@ -80,7 +80,7 @@ export default function LoginPage({ mode = 'login', embedded = false, onSwitch }
             disabled={busy || !!configError}
           />
           {signup && <>
-            <p id="signup-password-help" className="auth-password-help">Use at least 8 characters, with uppercase and lowercase letters and a number.</p>
+            <p id="signup-password-help" className="auth-password-help">Use at least 8 characters, with uppercase and lowercase letters and a number. We check for known breaches using a partial password hash.</p>
             <label htmlFor="signup-confirm-password">Confirm password</label>
             <input id="signup-confirm-password" name="confirm-password" type="password" autoComplete="new-password" required value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy || !!configError} />
           </>}

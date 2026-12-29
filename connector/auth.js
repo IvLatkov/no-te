@@ -1,3 +1,4 @@
+import { pendingFactors } from '../src/lib/twoFactor.js'
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { fail } from './errors.js'
@@ -55,6 +56,8 @@ export function createAuth(client, store) {
       if (identity.error?.status === 401 || identity.error?.status === 403) await store.clear()
       fail('IDENTITY_FAILED', 'Supabase could not verify your identity. Check connectivity or sign in again.')
     }
+    const pending = await pendingFactors(client.auth, identity.data.user, data.session.access_token)
+    if (pending.length) fail('MFA_REQUIRED', 'Run connector login again with your authenticator code.')
     return identity.data.user
   }
   return {

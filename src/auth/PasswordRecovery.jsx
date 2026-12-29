@@ -59,7 +59,7 @@ export default function PasswordRecovery({ onBack }) {
               <label htmlFor="reset-password">New password</label>
               <input id="reset-password" type="password" autoComplete="new-password" minLength={8} required
                 aria-describedby="reset-password-help" value={password} onChange={event => setPassword(event.target.value)} disabled={busy || !!configError} />
-              <p id="reset-password-help" className="auth-password-help">Use at least 8 characters, with uppercase and lowercase letters and a number.</p>
+              <p id="reset-password-help" className="auth-password-help">Use at least 8 characters, with uppercase and lowercase letters and a number. We check for known breaches using a partial password hash.</p>
               <label htmlFor="reset-confirm-password">Confirm password</label>
               <input id="reset-confirm-password" type="password" autoComplete="new-password" required
                 value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy || !!configError} />

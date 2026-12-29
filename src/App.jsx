@@ -1,3 +1,4 @@
+import { TwoFactorChallenge } from './auth/TwoFactor'
 import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
 import HomePage from './components/HomePage'
@@ -11,7 +12,8 @@ import './auth.css'
 import './home.css'
 
 function AuthGate() {
-  const { user, loading, configError, recovering } = useAuth()
+  const { user, loading, configError, recovering, challenge } = useAuth()
+  if (challenge) return <TwoFactorChallenge key={challenge.user.id} factors={challenge.factors} />
   if (recovering) return <PasswordRecovery />
   if (loading)
     return (
@@ -24,10 +26,10 @@ function AuthGate() {
   return <AuthenticatedWorkspace key={user.id} />
 }
 
-export default function App({ client, configError }) {
+export default function App({ client, configError, passwordCheck }) {
   return (
     <ThemeProvider>
-      <AuthProvider client={client} configError={configError}>
+      <AuthProvider passwordCheck={passwordCheck} client={client} configError={configError}>
         <AuthGate />
       </AuthProvider>
     </ThemeProvider>

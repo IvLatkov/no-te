@@ -1,3 +1,5 @@
+import { checkPassword } from '../lib/passwordSafety'
+import { pendingFactors } from '../lib/twoFactor'
 import { useEffect, useRef, useState } from 'react'
 import { supabase, configurationError } from '../lib/supabaseClient'
 import { describeSupabaseError } from '../lib/supabaseErrors'
@@ -17,7 +19,7 @@ function saveRecoveryAccount(id) {
   } catch { /* Recovery still works when browser storage is unavailable. */ }
 }
 
-export function AuthProvider({ children, client = supabase, configError = configurationError }) {
+export function AuthProvider({ children, passwordCheck = checkPassword, client = supabase, configError = configurationError }) {
   const [candidate, setCandidate] = useState(undefined)
   const [verified, setVerified] = useState(null)
   const [error, setError] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has('error')
@@ -52,7 +54,7 @@ export function AuthProvider({ children, client = supabase, configError = config
           saveRecoveryAccount(session.user.id)
         }
         if (!session) setVerified(null)
-        setCandidate(session ? { ...session, continuity: event === 'TOKEN_REFRESHED' } : null)
+        setCandidate(session ? { ...session, continuity: event === 'TOKEN_REFRESHED' || event === 'MFA_CHALLENGE_VERIFIED' } : null)
       }
     })
     if (!initialization.current || initialization.current.client !== client) {
@@ -96,7 +98,7 @@ export function AuthProvider({ children, client = supabase, configError = config
     let active = true
     client.auth
       .getUser(candidate.access_token)
-      .then(({ data, error: failure }) => {
+      .then(async ({ data, error: failure }) => {
         if (!active) return
         if (failure || !data.user || data.user.id !== candidate.user.id) {
           setError(
@@ -115,7 +117,8 @@ export function AuthProvider({ children, client = supabase, configError = config
             setCandidate(null)
             return
           }
-          setVerified({ client, token: candidate.access_token, user: data.user })
+          const factors = await pendingFactors(client.auth, data.user, candidate.access_token)
+          if (active) setVerified({ client, token: candidate.access_token, user: data.user, factors })
         }
       })
       .catch((failure) => {
@@ -177,6 +180,8 @@ export function AuthProvider({ children, client = supabase, configError = config
   async function signUp(email, password, captchaToken) {
     setError('')
     try {
+      const warning = await passwordCheck(password)
+      if (warning) return { error: warning }
       const { data, error: failure } = await client.auth.signUp({
         email: email.trim(), password,
         options: { captchaToken, emailRedirectTo: new URL(import.meta.env.BASE_URL || '/', window.location.origin).href },
@@ -206,6 +211,11 @@ export function AuthProvider({ children, client = supabase, configError = config
     if (!recovering || !user || recoveryAccount !== user.id)
       return 'Open a valid password-reset link from your email first.'
     try {
+      const warning = await passwordCheck(password)
+      if (warning) return warning
+      const current = await client.auth.getSession()
+      if (current.error || current.data.session?.access_token !== candidate.access_token)
+        return 'Your session changed. Reopen the password-reset link.'
       const { error: failure } = await client.auth.updateUser({ password })
       return failure ? describeSupabaseError(failure).message : ''
     } catch (failure) {
@@ -213,18 +223,21 @@ export function AuthProvider({ children, client = supabase, configError = config
     }
   }
 
-  const user =
+  const identity =
     candidate &&
     verified?.client === client &&
     (verified.token === candidate.access_token ||
       (candidate.continuity && verified.user.id === candidate.user.id))
-      ? verified.user
+      ? verified
       : null
+  const challenge = identity?.factors.length ? identity : null
+  const user = challenge ? null : identity?.user ?? null
   return (
     <AuthContext.Provider
       value={{
         client,
         user,
+        challenge,
         signIn,
         signUp,
         signOut,
@@ -235,7 +248,7 @@ export function AuthProvider({ children, client = supabase, configError = config
         error,
         reportSessionNotice: setError,
         configError: configError || (!client ? 'Supabase is not configured.' : ''),
-        loading: !configError && !!client && (candidate === undefined || (!!candidate && !user)),
+        loading: !configError && !!client && (candidate === undefined || (!!candidate && !identity)),
         retry: () => {
           setError('')
           setCandidate(undefined)

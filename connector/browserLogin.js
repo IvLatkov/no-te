@@ -1,3 +1,4 @@
+import { verifiedFactors, verifyCode } from '../src/lib/twoFactor.js'
 import { spawn } from 'node:child_process'
 import { fail } from './errors.js'
 
@@ -32,5 +33,20 @@ export async function connectorLogin(client, config, prompt, open = openVerifica
   if (error?.code === 'captcha_failed')
     fail('VERIFICATION_REQUIRED', 'Verification failed or expired. Run login again with a fresh code.')
   if (error || !data?.session) fail('LOGIN_FAILED', 'Sign-in failed. Check credentials and connectivity. No session was saved.')
-  return data.session
+  const factors = verifiedFactors(data.user ?? data.session.user)
+  if (!factors.length) return data.session
+  const options = factors.filter(f => f.factor_type === 'totp')
+  try {
+    let index = 0
+    if (options.length > 1)
+      index = Number(await prompt(`Authenticator number (1–${options.length}): `)) - 1
+    if (!options[index]) throw new Error('Unsupported factor')
+    const code = await prompt('Authenticator code (hidden): ', true)
+    const session = await verifyCode(client.auth, options[index].id, code)
+    if (session.user.id !== data.session.user.id) throw new Error('Account changed')
+    return session
+  } catch {
+    await client.auth.signOut({ scope: 'local' }).catch(() => {})
+    fail('MFA_REQUIRED', 'Authenticator verification failed. Run login again with a fresh six-digit code.')
+  }
 }

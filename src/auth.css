@@ -107,3 +107,14 @@
     padding: 18px;
   }
 }
+
+.mfa-form { display: grid; gap: 10px; margin-top: 16px; max-width: 24rem; }
+.mfa-form input {
+  width: 100%; padding: 10px 12px; font: inherit; letter-spacing: .2em;
+  color: var(--text-primary); background: var(--surface-input);
+  border: 1px solid var(--border-input); border-radius: 7px;
+}
+.mfa-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mfa-settings summary { cursor: pointer; color: var(--accent-text); }
+.mfa-settings code { display: block; margin: 8px 0; overflow-wrap: anywhere; user-select: all; }
+.mfa-qr { display: block; padding: 10px; margin: 14px 0; background: white; border-radius: 8px; max-width: 100%; height: auto; }

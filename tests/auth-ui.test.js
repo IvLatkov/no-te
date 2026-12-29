@@ -240,7 +240,7 @@ test('Turnstile gates login, signup and reset, retiring tokens on errors, expira
   const client = fakeSupabase()
   client.loginError = { code: 'captcha_failed', message: 'private error' }
   const ui = await uiHarness('test-turnstile', {
-    module: '/src/App.jsx', props: { client, configError: '' }, turnstileKey: 'test-public-key', strictMode: true,
+    module: '/src/App.jsx', props: { client, passwordCheck: async () => '', configError: '' }, turnstileKey: 'test-public-key', strictMode: true,
   })
   const widgets = []
   const removed = []
@@ -333,7 +333,7 @@ test('homepage exposes account actions, keeps private data gated, and restores f
 
 test('signup validates confirmation, requests email confirmation, and returns to login without exposing a workspace', async () => {
   const client = fakeSupabase()
-  const ui = await uiHarness('test-signup-confirmation', { module: '/src/App.jsx', props: { client, configError: '' } })
+  const ui = await uiHarness('test-signup-confirmation', { module: '/src/App.jsx', props: { client, passwordCheck: async () => '', configError: '' } })
   const submit = () => ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
   try {
     await ui.mount()
@@ -360,7 +360,7 @@ test('signup validates confirmation, requests email confirmation, and returns to
 
 test('signup errors stay sanitized; an immediate signup session still requires normal identity verification', async () => {
   const client = fakeSupabase()
-  const ui = await uiHarness('test-signup-errors', { module: '/src/App.jsx', props: { client, configError: '' } })
+  const ui = await uiHarness('test-signup-errors', { module: '/src/App.jsx', props: { client, passwordCheck: async () => '', configError: '' } })
   async function submit() {
     await ui.input(document.querySelector('#login-email'), 'new@example.com')
     await ui.input(document.querySelector('#login-password'), 'SecurePassword42')
@@ -496,7 +496,7 @@ test('forgot password sends the approved redirect and uses an account-neutral su
 
 test('recovery links reset the verified account password while the workspace stays gated, including Strict Mode and reload', async () => {
   const client = fakeSupabase()
-  const ui = await uiHarness('test-password-recovery-link', { module: '/src/App.jsx', strictMode: true, props: { client, configError: '' } })
+  const ui = await uiHarness('test-password-recovery-link', { module: '/src/App.jsx', strictMode: true, props: { client, passwordCheck: async () => '', configError: '' } })
   const submit = () => ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
   try {
     window.history.replaceState(null, '', '/#access_token=recovery-token&refresh_token=recovery-refresh&type=recovery')
@@ -609,4 +609,66 @@ test('cancelling recovery suppresses a late session result and keeps the account
     assert.equal(client.queries.length, 0)
     assert.equal(window.sessionStorage.getItem('no-te:password-recovery'), null)
   } finally { await ui.close() }
+})
+
+test('a breached password stops signup and recovery before the password reaches Auth', async () => {
+  for (const recovery of [false, true]) {
+    const client = fakeSupabase()
+    const ui = await uiHarness('blocked-password-' + recovery, { module: '/src/App.jsx',
+      props: { client, configError: '', passwordCheck: async () => 'Choose a different password.' } })
+    try {
+      if (recovery) window.history.replaceState(null, '', '/#access_token=example&refresh_token=refresh&type=recovery')
+      await ui.mount()
+      if (!recovery) {
+        await ui.click(document.querySelector('.home-account-nav .primary'))
+        await ui.input(document.querySelector('#login-email'), 'new@example.com')
+      }
+      const password = recovery ? '#reset-password' : '#login-password'
+      await ui.waitFor(() => document.querySelector(password))
+      await ui.input(document.querySelector(password), 'TestPassword42')
+      await ui.input(document.querySelector(recovery ? '#reset-confirm-password' : '#signup-confirm-password'), 'TestPassword42')
+      await ui.act(async () => document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+      assert.match(document.body.textContent, /Choose a different password/)
+      assert.equal(client.passwordCalls.length + client.signupCalls.length, 0)
+    } finally { await ui.close() }
+  }
+})
+
+test('login and recovery stay gated through a failed MFA challenge and resume only at aal2', async () => {
+  for (const recovery of [false, true]) {
+    const client = fakeSupabase()
+    const session = client.session()
+    session.user.factors = [{ id: 'test', factor_type: 'totp', status: 'verified' }]
+    client.session = () => session
+    let level = 'aal1'
+    client.auth.mfa = {
+      getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: level } }),
+      challengeAndVerify: async ({ code }) => {
+        if (code !== '123456') return { error: { message: 'SECRET' } }
+        level = 'aal2'
+        const upgraded = { ...session, access_token: 'upgraded' }
+        client.emit(upgraded)
+        return { data: upgraded }
+      },
+    }
+    const ui = await uiHarness('auth-step-up-' + recovery, { module: '/src/App.jsx', props: { client, configError: '' } })
+    try {
+      if (recovery) window.history.replaceState(null, '', '/#access_token=example&refresh_token=refresh&type=recovery')
+      await ui.mount()
+      if (!recovery) await login(ui)
+      for (const code of ['000000', '123456']) {
+        await ui.waitFor(() => document.querySelector('#mfa-code'))
+        assert.equal(document.querySelector('.sidebar, #reset-password'), null)
+        assert.equal(client.queries.length, 0)
+        await ui.input(document.querySelector('#mfa-code'), code)
+        await ui.act(async () => document.querySelector('.mfa-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+        if (code === '000000') {
+          assert.match(document.body.textContent, /Verification failed/)
+          assert.doesNotMatch(document.body.textContent, /SECRET/)
+        }
+      }
+      await ui.waitFor(() => document.querySelector(recovery ? '#reset-password' : '.sidebar'))
+      if (recovery) assert.equal(client.queries.length, 0)
+    } finally { await ui.close() }
+  }
 })

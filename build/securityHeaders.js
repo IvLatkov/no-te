@@ -6,7 +6,7 @@ export function securityHeaders(supabaseUrl = '', turnstile = false) {
     local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
     if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
       throw new Error('Production Supabase URL must be an HTTPS origin for the security policy.')
-    connection = ` ${url.origin}`
+    connection = ` ${url.origin} https://api.pwnedpasswords.com/range/`
   }
   const csp = [
     "default-src 'self'",
