@@ -38,8 +38,13 @@ export async function connectorLogin(client, config, prompt, open = openVerifica
   const options = factors.filter(f => f.factor_type === 'totp')
   try {
     let index = 0
-    if (options.length > 1)
-      index = Number(await prompt(`Authenticator number (1–${options.length}): `)) - 1
+    if (options.length > 1) {
+      const labels = options.map((factor, i) => {
+        const label = String(factor.friendly_name ?? '').replace(/[^a-zA-Z0-9 _-]/g, '').slice(0, 48)
+        return (i + 1) + '. ' + (label || 'Authenticator')
+      })
+      index = Number(await prompt(labels.join(' / ') + '\nAuthenticator number: ')) - 1
+    }
     if (!options[index]) throw new Error('Unsupported factor')
     const code = await prompt('Authenticator code (hidden): ', true)
     const session = await verifyCode(client.auth, options[index].id, code)

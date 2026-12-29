@@ -1,6 +1,7 @@
 import { readPayload, validQuery } from './policy.ts'
 
 const operations = new Set([
+  'rpc/no_te_sessions', 'rpc/no_te_security_history',
   'rpc/no_te_create_task', 'rpc/no_te_create_documentation', 'rpc/no_te_update_documentation',
   'rpc/no_te_complete_task', 'rpc/no_te_complete_task_with_documents',
 ])

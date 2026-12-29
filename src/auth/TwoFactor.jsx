@@ -59,6 +59,8 @@ export function TwoFactorSettings({ disabled }) {
   const factors = verifiedFactors(user).filter(f => f.factor_type === 'totp')
   const [pending, setPending] = useState(null)
   const [removing, setRemoving] = useState(null)
+  const [approver, setApprover] = useState('')
+  const [addingBackup, setAddingBackup] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const mfa = client.auth.mfa
@@ -78,17 +80,20 @@ export function TwoFactorSettings({ disabled }) {
     setBusy(true)
     setError('')
     try {
-      const result = await mfa.enroll({ factorType: 'totp', issuer: 'No-Te', friendlyName: 'No-Te ' + crypto.randomUUID().slice(0, 8) })
+      const label = factors.length ? 'Backup ' : 'Authenticator '
+      const result = await mfa.enroll({ factorType: 'totp', issuer: 'No-Te', friendlyName: label + crypto.randomUUID().slice(0, 8) })
       if (result.error || !result.data?.totp?.secret) throw new Error()
       setPending(result.data)
+      setAddingBackup(false)
     } catch {
       setError('Could not start authenticator setup. Reload and try again.')
     } finally { setBusy(false) }
   }
 
   async function confirm(code) {
-    const session = await verifyCode(client.auth, pending?.id ?? removing.id, code)
+    const session = await verifyCode(client.auth, addingBackup ? factors[0].id : pending?.id ?? approver, code)
     if (session.user.id !== user.id) throw new Error()
+    if (addingBackup) return start()
     if (removing) return remove(removing.id)
     setPending(null)
   }
@@ -97,21 +102,36 @@ export function TwoFactorSettings({ disabled }) {
     <div>
       <h2 id="mfa-title">Two-factor authentication</h2>
       <p role="status">{factors.length ? 'On · Authenticator app' : 'Off · Add a six-digit code when you sign in.'}</p>
+      {factors.length === 1 && !pending && !removing && !addingBackup && <p>Add a second authenticator on a separate device in case you lose this one.</p>}
+      {addingBackup && <>
+        <p>Enter a fresh code from your existing authenticator to continue.</p>
+        <CodeForm action="Continue" disabled={disabled} onVerify={confirm} onCancel={() => setAddingBackup(false)} />
+      </>}
+      {factors.length > 1 && !removing && <p>Use either authenticator to sign in. Keep them on separate devices.</p>}
       {error && <p className="storage-error" role="alert">{error}</p>}
       {pending && <>
-        <p>Scan this QR code with your authenticator app. Keep a secure backup of the setup key. Email resets cannot remove this protection.</p>
+        <p>Scan this QR code {factors.length ? 'on a separate device' : 'with your authenticator app'}. Keep a secure backup of the setup key. Email resets cannot remove this protection.</p>
+        <p>Sign-in label: {pending.friendly_name}</p>
         <img width="192" height="192" className="mfa-qr" alt="Authenticator setup QR code" src={pending.totp.qr_code} />
         <details><summary>Enter a setup key instead</summary><code>{pending.totp.secret}</code></details>
       </>}
-      {removing && <p>Enter a fresh code to remove this authenticator. Removing the last one turns off two-factor authentication.</p>}
-      {(pending || removing) && <CodeForm action={pending ? 'Verify and enable' : 'Confirm removal'} disabled={disabled}
+      {removing && <>
+        <p>Remove {removing.friendly_name || 'this authenticator'}? {factors.length === 1 ? 'This turns off two-factor authentication.' : 'The other authenticator will keep working.'}</p>
+        {factors.length > 1 && <label>Verify with <select value={approver} onChange={e => setApprover(e.target.value)}>
+          {factors.map((f,i) => <option key={f.id} value={f.id}>{f.friendly_name || 'Authenticator ' + (i + 1)}</option>)}
+        </select></label>}
+      </>}
+      {(pending || removing) && <CodeForm key={pending?.id ?? removing.id} action={pending ? 'Verify and enable' : 'Confirm removal'} disabled={disabled}
         onVerify={confirm} onCancel={() => pending ? remove(pending.id) : setRemoving(null)} />}
     </div>
-    {!pending && !removing && (factors.length ? <div className="mfa-actions">
+    {!pending && !removing && !addingBackup && (factors.length ? <div className="mfa-actions">
       {factors.map((f,i) => <button key={f.id} type="button" className="button secondary"
-        disabled={disabled} onClick={() => { setError(''); setRemoving(f) }}>
+        disabled={disabled || busy} onClick={() => { setError(''); setApprover(factors.find(other => other.id !== f.id)?.id ?? f.id); setRemoving(f) }}>
         {factors.length === 1 ? 'Turn off' : 'Remove ' + (f.friendly_name || 'authenticator ' + (i + 1))}
       </button>)}
+      {factors.length === 1 && <button className="button secondary" type="button" disabled={disabled || busy} onClick={() => { setError(''); setAddingBackup(true) }}>
+        {busy ? 'Preparing…' : 'Add backup authenticator'}
+      </button>}
     </div> : <button type="button" className="button secondary" disabled={disabled || busy} onClick={start}>
       {busy ? 'Preparing…' : 'Set up authenticator'}
     </button>)}

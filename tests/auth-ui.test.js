@@ -149,6 +149,55 @@ async function settings(ui) {
   await ui.click(document.querySelector('.sidebar-bottom button'))
 }
 
+test('session review confirms remote sign-out, preserves this tab and handles failures', async () => {
+  const client = fakeSupabase()
+  const current = { current_session: true, browser: 'Chrome', platform: 'Windows', started: '2026-01-02', last_seen: '2026-01-03' }
+  let rows = [current, { ...current, current_session: false, browser: 'Firefox' }]
+  let calls = 0
+  client.rpc = async (name, args) => {
+    if (name === 'no_te_security_history') return { data: [
+      { kind: 'login', device: 'Safari on Mac', unfamiliar: true, occurred: '2026-01-03T10:15:00Z' },
+      { kind: 'added', occurred: '2026-01-01T10:15:00Z' },
+    ] }
+    assert.equal(name, 'no_te_sessions')
+    assert.deepEqual(args, {})
+    return { data: rows }
+  }
+  client.auth.signOut = async options => {
+    assert.deepEqual(options, { scope: 'others' })
+    if (++calls === 1) return { error: { message: 'SECRET' } }
+    rows = [current]
+    return { error: null }
+  }
+  const ui = await uiHarness('account-sessions', { module: '/src/App.jsx', props: { client, configError: '' } })
+  try {
+    await ui.mount()
+    await login(ui)
+    await ui.waitFor(() => document.querySelector('.sidebar'))
+    await settings(ui)
+    await ui.click(ui.byText('Review sessions'))
+    assert.match(document.body.textContent, /Firefox/)
+    await ui.click(ui.byText('Sign out other sessions'))
+    await ui.click(ui.byText('Cancel'))
+    assert.equal(calls, 0)
+    await ui.click(ui.byText('Sign out other sessions'))
+    await ui.click(ui.byText('Confirm sign-out'))
+    assert.match(document.body.textContent, /Could not confirm/)
+    assert.doesNotMatch(document.body.textContent, /SECRET/)
+    await ui.click(ui.byText('Review sessions'))
+    await ui.click(ui.byText('Sign out other sessions'))
+    await ui.click(ui.byText('Confirm sign-out'))
+    assert.equal(calls, 2)
+    assert.match(document.body.textContent, /This session/)
+    assert.doesNotMatch(document.body.textContent, /Firefox/)
+    await ui.click(ui.byText('View history'))
+    assert.match(document.body.textContent, /Safari on Mac/)
+    assert.match(document.body.textContent, /Unfamiliar browser/)
+    assert.match(document.body.textContent, /Authenticator added/)
+    assert.ok(document.querySelector('.sidebar'))
+  } finally { await ui.close() }
+})
+
 test('authentication gates production UI, handles invalid login, restores sessions and signs out without touching legacy content', async () => {
   const client = fakeSupabase()
   const ui = await uiHarness('test-auth-ui', {

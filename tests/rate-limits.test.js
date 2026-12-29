@@ -111,13 +111,14 @@ const root = origin + '/functions/v1/data-read/'
 
 test('write gateway meters before forwarding, preserves the SDK payload and filters proxy headers', async () => {
   for (const [method, path] of [['POST','projects'], ['PATCH','tasks?id=eq.' + id],
-    ['DELETE','notes?id=eq.' + id], ['POST','rpc/no_te_create_task']]) {
+    ['DELETE','notes?id=eq.' + id], ['POST','rpc/no_te_create_task'],
+    ['POST','rpc/no_te_sessions'], ['POST','rpc/no_te_security_history']]) {
     const calls = []
     const gateway = createReadGateway(config, async (url, init) => {
       calls.push({url, headers:new Headers(init.headers), method:init.method, body:init.body})
       return new Response(null, {status:204})
     })
-    const body = method === 'DELETE' ? undefined : JSON.stringify({title:'No-Te'})
+    const body = method === 'DELETE' ? undefined : JSON.stringify(path.startsWith('rpc/') ? {} : {title:'No-Te'})
     const response = await gateway(new Request(root + path, { method, body, headers:{
       ...json, 'x-note-source':'wrong', 'x-note-lane':'read', 'x-forwarded-for':'ignored',
       'content-profile':'private', prefer:'return=representation',
@@ -142,6 +143,8 @@ test('gateway rejects unsupported operations and costly queries before quota or 
   const gateway = createReadGateway(config, assert.fail)
   for (const [path,method,status] of [
     ['projects','DELETE',400],['projects','PATCH',400],['rpc/no_te_create_task','GET',405],
+    ['rpc/no_te_sessions','GET',405],['rpc/no_te_security_history?account=other','POST',400],
+    ['rpc/send_login_alert','POST',404],
     ['task_workflow','POST',405],['rpc/note_v1_quota','POST',404],
     ['projects?select=id,id','GET',400],['notes?select=tasks(*)','GET',400],
     ['tasks?limit=501','GET',400],['tasks?offset=100001','GET',400],

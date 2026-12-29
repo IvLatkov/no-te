@@ -31,6 +31,29 @@ test('incomplete or unavailable lookups never approve a new password', async () 
 const factor = { id: 'authenticator', factor_type: 'totp', status: 'verified' }
 const user = { id: 'fixture', factors: [factor] }
 
+test('connector lets the user choose a backup by a safe label', async () => {
+  const account = { ...user, factors: [factor, { ...factor, id: 'backup', friendly_name: 'Backup\nPhone' }] }
+  const client = { auth: {
+    signInWithPassword: async () => ({ data: { user: account, session: { user: account } } }),
+    mfa: { challengeAndVerify: async ({ factorId }) => {
+      assert.equal(factorId, 'backup')
+      return { data: { access_token: 'verified', user: account } }
+    } },
+  } }
+  const result = await connectorLogin(client, { url: 'https://example.supabase.co' }, async (label, hidden) => {
+    if (label.includes('Authenticator number')) {
+      assert.match(label, /2\. BackupPhone/)
+      return '2'
+    }
+    if (label.includes('Authenticator code')) {
+      assert.equal(hidden, true)
+      return '123456'
+    }
+    return 'fixture'
+  })
+  assert.equal(result.access_token, 'verified')
+})
+
 test('only verified factors require step-up and assurance errors fail closed', async () => {
   const level = currentLevel => ({ mfa: { getAuthenticatorAssuranceLevel: async token => {
     assert.equal(token, 'token')

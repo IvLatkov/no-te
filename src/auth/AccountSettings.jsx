@@ -1,4 +1,5 @@
 import { TwoFactorSettings } from './TwoFactor'
+import SessionSettings, { SecurityHistory } from './SessionSettings'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth'
 import { testDatabaseConnection } from '../lib/connectionTest'
@@ -99,6 +100,8 @@ export default function AccountSettings({ beforeSignOut }) {
         </p>
       )}
       <TwoFactorSettings disabled={signingOut || backupBusy} />
+      <SessionSettings disabled={signingOut || backupBusy} />
+      <SecurityHistory disabled={signingOut || backupBusy} />
       <section className="data-management-row" aria-labelledby="connection-heading">
         <div>
           <h2 id="connection-heading">Database connection</h2>

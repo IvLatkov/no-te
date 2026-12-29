@@ -115,6 +115,11 @@
   border: 1px solid var(--border-input); border-radius: 7px;
 }
 .mfa-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.session-settings ul { list-style: none; padding: 0; max-height: 18rem; overflow: auto; }
+.session-settings li { padding: 10px 0; border-top: 1px solid var(--border-input); }
+.session-settings li p { margin: 4px 0; }
+.session-settings .mfa-actions, .mfa-settings .mfa-actions { min-width: 0; }
+.mfa-settings .button { white-space: normal; overflow-wrap: anywhere; }
 .mfa-settings summary { cursor: pointer; color: var(--accent-text); }
 .mfa-settings code { display: block; margin: 8px 0; overflow-wrap: anywhere; user-select: all; }
 .mfa-qr { display: block; padding: 10px; margin: 14px 0; background: white; border-radius: 8px; max-width: 100%; height: auto; }
