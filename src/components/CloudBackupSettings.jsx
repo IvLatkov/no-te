@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { CLOUD_BACKUP_MAX_BYTES, downloadCloudBackup, exportCloudBackup, parseCloudBackup } from '../data/cloudBackup.js'
+import { prepareCloudRestore, restoreCloudBackup } from '../data/cloudRestore.js'
+import Modal from './Modal'
 
-export default function CloudBackupSettings({ client, userId, beforeExport, disabled, onBusyChange }) {
+export default function CloudBackupSettings({ client, userId, beforeExport, disabled, onBusyChange, onRestored }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(null)
+  const [operation, setOperation] = useState(null)
+  const [confirming, setConfirming] = useState(false)
+  const [confirmation, setConfirmation] = useState('')
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
-  async function run(operation) {
+  async function run(action, { preservePreview = false } = {}) {
     if (request.current || disabled) return
     const controller = new AbortController()
     request.current = controller
@@ -16,8 +21,8 @@ export default function CloudBackupSettings({ client, userId, beforeExport, disa
     onBusyChange?.(true)
     setError('')
     setMessage('')
-    setPreview(null)
-    try { await operation(controller.signal) } catch (failure) {
+    if (!preservePreview) { setPreview(null); setOperation(null) }
+    try { await action(controller.signal) } catch (failure) {
       if (!controller.signal.aborted) setError(failure.message || 'The backup operation failed. Try again.')
     } finally {
       if (!controller.signal.aborted) {
@@ -47,9 +52,31 @@ export default function CloudBackupSettings({ client, userId, beforeExport, disa
       if (signal.aborted) return
       const result = parseCloudBackup(text)
       setPreview(result)
-      setMessage('Backup is valid. Preview only: database import is not supported. No records were changed.')
+      try {
+        const prepared = await prepareCloudRestore(result.backup, userId)
+        if (signal.aborted) return
+        setOperation(prepared)
+        setMessage('Backup is valid. Review the counts before restoring copies. No records were changed.')
+      } catch (failure) {
+        setMessage('Backup preview is valid. No records were changed.')
+        setError(failure.message)
+      }
     })
   }
+  const restore = () => run(async signal => {
+    if (!operation || confirmation !== 'RESTORE') return
+    if (beforeExport && !(await beforeExport())) throw new Error('Save pending notes before restoring. Your draft is still open.')
+    setMessage('Restoring copies… Keep this window open.')
+    const result = await restoreCloudBackup(client, userId, operation, { signal })
+    if (signal.aborted) return
+    setOperation(null)
+    setConfirming(false)
+    setConfirmation('')
+    let refreshed = true
+    try { if (onRestored) refreshed = await onRestored() } catch { refreshed = false }
+    if (signal.aborted) return
+    setMessage(`${result.replayed ? 'The previous restore was confirmed. No additional copies were created.' : 'Backup restored as new copies.'} ${refreshed === false ? 'Refresh failed; reload cloud data to see the saved records. Do not repeat the import.' : 'Your cloud workspace has been refreshed.'}`)
+  }, { preservePreview: true })
   return <section aria-labelledby="cloud-backup-heading">
     <div className="data-management-row">
       <div>
@@ -60,13 +87,25 @@ export default function CloudBackupSettings({ client, userId, beforeExport, disa
       <button type="button" className="button secondary" disabled={busy || disabled} onClick={exportData}>Export cloud data</button>
     </div>
     <div className="data-management-row">
-      <div><h3>Validate a cloud backup</h3><p>Read-only preview, up to 100 MB. Database import is not yet supported.</p></div>
+      <div><h3>Restore a cloud backup</h3><p>Preview up to 100 MB. Restore up to 10 MB and 10,000 records, including links, from your own account.</p></div>
       <input type="file" aria-label="Preview cloud backup" accept=".json,application/json" disabled={busy || disabled} onChange={previewFile} />
     </div>
     <div aria-live="polite" aria-busy={busy}>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert" className="storage-error">{error}</p>}
       {preview && <div><p>Exported {preview.backup.exportedAt} · Format version {preview.backup.version}</p><dl className="backup-counts">{Object.entries(preview.counts).map(([table, count]) => <div key={table}><dt>{table}</dt><dd>{count}</dd></div>)}</dl></div>}
+      {operation && <button type="button" className="button secondary" disabled={busy || disabled} onClick={() => { setConfirmation(''); setConfirming(true) }}>Review restore</button>}
     </div>
+    {confirming && <Modal title="Restore backup as copies" error={error} onClose={() => { if (!request.current) setConfirming(false) }}>
+      <p>Restore the previewed records into your signed-in account. Existing projects, tasks and notes will not be overwritten or deleted. New copies receive new IDs and timestamps. Done tasks start a new seven-day archive window, including tasks that were archived in the backup.</p>
+      <p>Matching tag names and colors are reused. Conflicting tag colors stop the entire restore. Folders and links stay connected to the restored copies.</p>
+      <p>If a response is lost, retry the same file in this browser to confirm the previous restore without adding duplicate copies. Keep the backup private.</p>
+      <label htmlFor="cloud-restore-confirmation">Type RESTORE to confirm</label>
+      <input id="cloud-restore-confirmation" autoComplete="off" value={confirmation} disabled={busy} onChange={event => setConfirmation(event.target.value)} />
+      <div className="modal-actions">
+        <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+        <button type="button" className="button primary" disabled={busy || disabled || confirmation !== 'RESTORE'} onClick={restore}>{busy ? 'Restoring…' : 'Restore copies'}</button>
+      </div>
+    </Modal>}
   </section>
 }

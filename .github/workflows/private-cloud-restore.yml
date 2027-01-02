@@ -1,0 +1,58 @@
+name: Private cloud restore integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.CLOUD_RESTORE_CI_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Restore private fixtures
+        env:
+          TASK_WORKFLOW_SQL: ${{ secrets.TASK_WORKFLOW_SQL }}
+          CLOUD_BACKUP_RESTORE_SQL: ${{ secrets.CLOUD_BACKUP_RESTORE_SQL }}
+        shell: bash
+        run: |
+          set -eu
+          if [[ -z "$TASK_WORKFLOW_SQL" || -z "$CLOUD_BACKUP_RESTORE_SQL" ]]; then
+            echo "::error::Both reviewed private SQL fixture secrets must be configured."
+            exit 1
+          fi
+          umask 077
+          mkdir -p database-local
+          printf '%s' "$TASK_WORKFLOW_SQL" > database-local/task-workflow.sql
+          printf '%s' "$CLOUD_BACKUP_RESTORE_SQL" > database-local/cloud-backup-restore.sql
+      - name: Run atomic restore tests (no skips allowed)
+        shell: bash
+        run: |
+          set -eu
+          output="$RUNNER_TEMP/no-te-restore-tests.tap"
+          if ! node --test --test-reporter=tap tests/cloud-restore-sql.test.js > "$output" 2>&1; then
+            echo "::error::Restore integration failed. Inspect private diagnostics locally."
+            exit 1
+          fi
+          if ! grep -Eq '^# skipped 0$' "$output" || ! grep -Eq '^# fail 0$' "$output"; then
+            echo "::error::Restore tests skipped or did not produce a valid success summary."
+            exit 1
+          fi
+          grep -E '^# (tests|pass|fail|skipped) [0-9]+$' "$output"
+      - name: Remove private fixtures and diagnostics
+        if: always()
+        shell: bash
+        run: |
+          rm -f database-local/task-workflow.sql database-local/cloud-backup-restore.sql "$RUNNER_TEMP/no-te-restore-tests.tap"
